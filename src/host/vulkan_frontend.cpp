@@ -759,11 +759,15 @@ namespace gh2
         volkInitializeCustom(reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr()));
         Uint32 extensionCount = 0;
         const char *const *extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
-        auto instance = vkb::InstanceBuilder(vkGetInstanceProcAddr)
-                            .set_app_name(title)
-                            .require_api_version(1, 0, 0)
-                            .enable_extensions(extensionCount, extensions)
-                            .build();
+        vkb::InstanceBuilder instanceBuilder(vkGetInstanceProcAddr);
+        instanceBuilder.set_app_name(title).require_api_version(1, 0, 0).enable_extensions(extensionCount, extensions);
+#ifdef __PS4__
+        // The PS4's surface is VK_EXT_headless_surface (in SDL's list above),
+        // not one of the windowing systems vk-bootstrap otherwise asks a
+        // FreeBSD target for.
+        instanceBuilder.set_headless(true);
+#endif
+        auto instance = instanceBuilder.build();
         if (!instance)
         {
             std::cerr << "[vulkan] instance: " << instance.error().message() << std::endl;
