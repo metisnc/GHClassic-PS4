@@ -814,6 +814,8 @@ target_link_libraries(GHClassic PRIVATE
 )
 if(GHC_PS4)
     target_link_libraries(GHClassic PRIVATE ${GHC_PS4_LIBS})
+    # Threads made with no attributes get 8 MB of stack (host/ps4_support.cpp).
+    target_link_options(GHClassic PRIVATE -Wl,--wrap=pthread_create)
     ghc_ps4_eboot(GHClassic)
 else()
     target_link_libraries(GHClassic PRIVATE

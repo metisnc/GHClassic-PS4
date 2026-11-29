@@ -53,6 +53,11 @@ namespace gh2::log
         bool s_verbose = true;
         std::chrono::steady_clock::time_point s_start;
         std::mutex s_mutex;
+        // Where lines go: stderr, which open() points at the file, or on
+        // the PS4, where stderr reopened on a file takes nothing, the file
+        // opened on its own.
+        std::FILE *s_file = nullptr;
+        std::FILE *out() { return s_file ? s_file : stderr; }
         size_t s_written = 0;
         bool s_capped = false;
         char s_screen[64] = "boot";
@@ -103,16 +108,16 @@ namespace gh2::log
                 return;
             std::string out = stamp() + line;
             unhome(out);
-            std::fwrite(out.data(), 1, out.size(), stderr);
+            std::fwrite(out.data(), 1, out.size(), log::out());
             s_written += out.size();
             if (s_written > kRunCap && !s_capped)
             {
                 s_capped = true;
                 const std::string note = stamp() + "[log] " + std::to_string(kRunCap >> 20) +
                                          " MB written; the rest of this run is left out\n";
-                std::fwrite(note.data(), 1, note.size(), stderr);
+                std::fwrite(note.data(), 1, note.size(), log::out());
             }
-            std::fflush(stderr);
+            std::fflush(log::out());
         }
 
         // Each thread's line until its newline, so lines from two threads
@@ -204,7 +209,7 @@ namespace gh2::log
 #ifdef _WIN32
             _write(_fileno(stderr), line, static_cast<unsigned>(std::max(n, 0)));
 #else
-            ::write(STDERR_FILENO, line, static_cast<size_t>(std::max(n, 0)));
+            ::write(s_file ? fileno(s_file) : STDERR_FILENO, line, static_cast<size_t>(std::max(n, 0)));
 #endif
         }
 
@@ -257,6 +262,12 @@ namespace gh2::log
         std::filesystem::remove(std::filesystem::path(log).replace_extension(".prev.log"), error);
         const bool any = std::filesystem::file_size(log, error) > 0u && !error;
         const bool closed = !any || trim(log);
+#ifdef __PS4__
+        s_file = std::fopen(path.c_str(), "a");
+        if (!s_file)
+            return;
+        std::setvbuf(s_file, nullptr, _IONBF, 0);
+#else
         if (!std::freopen(path.c_str(), "a", stderr))
             return;
 #ifdef _WIN32
@@ -265,6 +276,7 @@ namespace gh2::log
         dup2(fileno(stderr), fileno(stdout));
 #endif
         std::setvbuf(stderr, nullptr, _IONBF, 0);
+#endif
         s_toFile = true;
         s_verbose = false;
 #ifdef _WIN32
@@ -292,7 +304,7 @@ namespace gh2::log
             std::cerr << "[log] the run above never closed (a crash, a freeze or a kill)\n";
         // A blank line between runs.
         if (any)
-            std::fputc('\n', stderr);
+            std::fputc('\n', out());
     }
 
     bool toFile() { return s_toFile; }

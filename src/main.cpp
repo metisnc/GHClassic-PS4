@@ -46,6 +46,7 @@
 #include "host/perf.h"
 #include "host/record.h"
 #include "host/song_log.h"
+#include "host/ps4_trace.h"
 #include "host/update.h"
 #include "host/vulkan_frontend.h"
 #ifdef __PS4__
@@ -113,6 +114,7 @@ namespace
     // To stderr, and in a message box for a player, who has no terminal.
     int fail(const PS2Runtime::HostOptions &options, const std::string &message)
     {
+        GHC_PS4_TRACE("failed", message.c_str());
         std::cerr << message << std::endl;
         if (!options.hidden)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "GH Classic", message.c_str(), nullptr);
@@ -122,7 +124,9 @@ namespace
 
 int main(int argc, char *argv[])
 {
+    GHC_PS4_TRACE("main");
 #ifdef __PS4__
+    gh2::ps4::traceCrashes();
     // Started from the home screen with no arguments: everything, the disc
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.
@@ -290,19 +294,23 @@ int main(int argc, char *argv[])
 #endif
     if (!hostOptions.hidden && !terminal)
     {
+        GHC_PS4_TRACE("opening GHClassic.log");
         gh2::log::open(gh2::settings::userDataPath("GHClassic.log"));
         // A quit by exit() closes it as much as the window does.
         std::atexit(closeLog);
     }
     if (verbose)
         gh2::log::setVerbose();
+    GHC_PS4_TRACE("log open");
     gh2::log::system();
     std::cerr << "[settings] " << gh2::settings::describe() << std::endl;
 
+    GHC_PS4_TRACE("settings read");
     // A player who takes a newer release is sent to it and not into this one.
     if (!hostOptions.hidden && gh2::settings::get(gh2::settings::kCheckUpdates) && gh2::update::offer())
         return 0;
 
+    GHC_PS4_TRACE("finding the disc");
     // The disc, and this build's executable on it, before any window opens.
     if (discPath.empty())
     {
@@ -318,6 +326,7 @@ int main(int argc, char *argv[])
             gh2::games::mount(gh2::disc::images());
     }
     std::string why;
+    GHC_PS4_TRACE("reading its executable", discPath.string().c_str());
     const std::vector<uint8_t> elf = gh2::disc::bootElf(discPath, why);
     if (elf.empty())
     {
@@ -325,11 +334,17 @@ int main(int argc, char *argv[])
         return fail(hostOptions, gh2::disc::missing());
     }
 
-    PS2Runtime runtime;
+    GHC_PS4_TRACE("starting the runtime");
+    // On the heap: half a megabyte, more than a PS4 app's main thread has
+    // stack for.
+    const std::unique_ptr<PS2Runtime> runtimeOwner = std::make_unique<PS2Runtime>();
+    PS2Runtime &runtime = *runtimeOwner;
+    GHC_PS4_TRACE("runtime made");
     runtime.setHostOptions(hostOptions);
 #ifdef __PS4__
     (void)renderSize;
     runtime.setHostFrontend(std::make_unique<gh2::Ps4Frontend>());
+    GHC_PS4_TRACE("initializing the runtime");
     if (!runtime.initialize("Guitar Hero Classic"))
         return fail(hostOptions, "GH Classic could not start its PS4 frontend.");
 #else
@@ -338,6 +353,7 @@ int main(int argc, char *argv[])
         return fail(hostOptions, "GH Classic could not open its window. It needs a GPU with Vulkan.");
 #endif
 
+    GHC_PS4_TRACE("frontend up");
     // The disc serves cdrom0: in place of the ELF's directory.
     PS2Runtime::IoPaths discPaths = PS2Runtime::getIoPaths();
     discPaths.cdImage = discPath;
@@ -357,12 +373,14 @@ int main(int argc, char *argv[])
         std::ofstream out(elfPath, std::ios::binary);
         out.write(reinterpret_cast<const char *>(elf.data()), static_cast<std::streamsize>(elf.size()));
     }
+    GHC_PS4_TRACE("loading the executable");
     const bool loaded = runtime.loadELF(elfPath.string());
     std::error_code removeError;
     std::filesystem::remove(elfPath, removeError);
     if (!loaded)
         return fail(hostOptions, "could not load the executable from " + discPath.string());
 
+    GHC_PS4_TRACE("running");
     runtime.run();
 
     // Guest threads may still hold host resources; skip static destructors.

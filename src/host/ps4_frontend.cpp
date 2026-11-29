@@ -3,6 +3,7 @@
 #include "host/audio.h"
 #include "host/input.h"
 #include "host/ps4_input.h"
+#include "host/ps4_trace.h"
 #include "host/vulkan_frontend.h"
 #include "render/frame.h"
 
@@ -27,14 +28,17 @@ namespace gh2
             std::cerr << "[ps4] SDL_Init: " << SDL_GetError() << std::endl;
             return false;
         }
+        GHC_PS4_TRACE("SDL up");
         std::cerr << "[ps4] no picture yet: frames are counted, not drawn" << std::endl;
         if (!m_hidden)
         {
             openInput();
             // The guitar's dongle and the DualShock 4, as SDL gamepads.
             ps4_input::start();
+            GHC_PS4_TRACE("controllers started");
         }
         openAudio(options.mute);
+        GHC_PS4_TRACE("audio open");
         m_lastReportNs = SDL_GetTicksNS();
         return true;
     }
@@ -58,8 +62,8 @@ namespace gh2
         // The newest frame the game made, waiting up to two of its frames
         // for one, so the game sets the pace as it does with a window.
         static Frame shown;
-        if (frames().latest(shown, std::chrono::microseconds(33333)))
-            ++m_frames;
+        if (frames().latest(shown, std::chrono::microseconds(33333)) && ++m_frames == 1u)
+            GHC_PS4_TRACE("the game's first frame");
 
         // Once a second, how many frames the game made: the sign it runs.
         const uint64_t now = SDL_GetTicksNS();
