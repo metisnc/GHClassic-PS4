@@ -7,6 +7,8 @@
 
 #ifdef __PS4__
 #include <csignal>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -28,6 +30,11 @@ namespace gh2::ps4
     // A crash's address and the code around it (host/ps4_crash.cpp). Again
     // after GHClassic.log opens, whose own handlers would replace it.
     void traceCrashAddresses();
+
+    // host/ps4_support.cpp's: the flexible memory left, and the main thread
+    // (and so every thread it starts) put on all of a game's cores.
+    size_t flexibleMemoryFree();
+    void spreadThreads();
 
     // A crash, and an exception nothing caught, named in boot.log before the
     // game goes.

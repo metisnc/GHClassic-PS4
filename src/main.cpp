@@ -128,6 +128,7 @@ int main(int argc, char *argv[])
     GHC_PS4_TRACE("main");
 #ifdef __PS4__
     gh2::ps4::traceCrashes();
+    gh2::ps4::spreadThreads();
     // Started from the home screen with no arguments: everything, the disc
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.

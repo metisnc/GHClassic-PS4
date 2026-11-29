@@ -74,7 +74,8 @@ namespace gh2
         if (now - m_lastReportNs >= 1000000000u)
         {
             std::cerr << "[ps4] " << (m_frames - m_lastReportFrames) << " frames/s, " << m_frames << " in all, "
-                      << shown.draws.size() << " draws in the last" << std::endl;
+                      << shown.draws.size() << " draws in the last, " << (ps4::flexibleMemoryFree() >> 20)
+                      << " MB of flexible memory free" << std::endl;
             m_lastReportNs = now;
             m_lastReportFrames = m_frames;
         }

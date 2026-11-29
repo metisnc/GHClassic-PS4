@@ -13,6 +13,7 @@
 #include <sched.h>
 
 #include <atomic>
+#include <cstdint>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -183,6 +184,59 @@ extern "C" int ghc_ps4_libcxx_cond_timedwait(pthread_cond_t *cond, pthread_mutex
 {
     const int waited = pthread_cond_timedwait(cond, mutex, until);
     return waited == ETIMEDOUT ? 110 : waited;
+}
+
+// libkernel's own, declared here as libkernel has them (OpenOrbis' headers
+// have some of these wrong).
+extern "C" int sceKernelAvailableFlexibleMemorySize(size_t *size);
+extern "C" void *scePthreadSelf();
+extern "C" int scePthreadGetaffinity(void *thread, uint64_t *mask);
+extern "C" int scePthreadSetaffinity(void *thread, uint64_t mask);
+
+namespace gh2::ps4
+{
+    size_t flexibleMemoryFree()
+    {
+        size_t size = 0;
+        return sceKernelAvailableFlexibleMemorySize(&size) == 0 ? size : 0;
+    }
+
+    // A thread starts on its maker's cores: the main thread's, all of them
+    // otherwise on one, where the game's thread left the host's none. Cores 0
+    // to 5 are a game's.
+    void spreadThreads()
+    {
+        uint64_t before = 0;
+        scePthreadGetaffinity(scePthreadSelf(), &before);
+        const int set = scePthreadSetaffinity(scePthreadSelf(), 0x3f);
+        uint64_t after = 0;
+        scePthreadGetaffinity(scePthreadSelf(), &after);
+        char what[96];
+        std::snprintf(what, sizeof what, "0x%llx, set to 0x3f (%d): 0x%llx", static_cast<unsigned long long>(before), set,
+                      static_cast<unsigned long long>(after));
+        trace("main thread's cores", what);
+    }
+}
+
+// malloc, wrapped (-Wl,--wrap=malloc) to name its first refusal in boot.log:
+// the size, and the flexible memory left.
+extern "C" void *__real_malloc(size_t size);
+
+extern "C" void *__wrap_malloc(size_t size)
+{
+    void *made = __real_malloc(size);
+    static std::atomic<bool> s_told{false};
+    static thread_local bool s_inside = false;
+    if (!made && !s_inside && !s_told.exchange(true))
+    {
+        s_inside = true;
+        char what[96];
+        std::snprintf(what, sizeof what, "%zu bytes, %zu MB of flexible memory free", size,
+                      gh2::ps4::flexibleMemoryFree() >> 20);
+        gh2::ps4::trace("malloc refused", what);
+        s_inside = false;
+    }
+    return made;
 }
 
 // Sony's libc reads these to size its heap: extended, with no limit, as the
