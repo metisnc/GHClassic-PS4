@@ -542,7 +542,7 @@ set(GHC_GAME_SOURCES
 # takes RADV from (cmake/ps4.cmake).
 list(APPEND GHC_GAME_SOURCES src/host/ps4_input.cpp)
 if(GHC_PS4)
-    list(APPEND GHC_GAME_SOURCES src/host/ps4_platform.cpp)
+    list(APPEND GHC_GAME_SOURCES src/host/ps4_platform.cpp src/host/ps4_early.cpp)
 endif()
 
 add_executable(GHClassic
