@@ -34,6 +34,8 @@ namespace gh2::ps4
     // host/ps4_support.cpp's: the flexible memory left, and the main thread
     // (and so every thread it starts) put on all of a game's cores.
     size_t flexibleMemoryFree();
+    // The direct memory host/ps4_support.cpp has mapped for malloc.
+    size_t directMemoryInUse();
     void spreadThreads();
 
     // A crash, and an exception nothing caught, named in boot.log before the

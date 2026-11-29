@@ -17,6 +17,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <sys/types.h>
 
 namespace
 {
@@ -216,6 +218,109 @@ namespace gh2::ps4
                       static_cast<unsigned long long>(after));
         trace("main thread's cores", what);
     }
+}
+
+// Memory for malloc from the PS4's direct memory, not its flexible memory.
+// musl's malloc takes every page it uses through mmap (MAP_ANON | MAP_PRIVATE,
+// FreeBSD's 0x1002), which libkernel serves from an app's flexible memory: a
+// few hundred MB, which the game's 128 MB of PS2 memory and its tables took
+// nearly all of within the first second, leaving bad_alloc seconds later.
+// Games live in direct memory, gigabytes of it. mmap and munmap are wrapped
+// (-Wl,--wrap=mmap,--wrap=munmap) so an anonymous mapping comes from there,
+// zeroed as mmap's are, and goes back when unmapped whole.
+extern "C" int sceKernelAllocateDirectMemory(off_t searchStart, off_t searchEnd, size_t length, size_t alignment,
+                                             int type, off_t *start);
+extern "C" int sceKernelMapDirectMemory(void **address, size_t length, int protection, int flags, off_t start,
+                                        size_t alignment);
+extern "C" int sceKernelReleaseDirectMemory(off_t start, size_t length);
+extern "C" size_t sceKernelGetDirectMemorySize();
+extern "C" void *__real_mmap(void *address, size_t length, int protection, int flags, int fd, off_t offset);
+extern "C" int __real_munmap(void *address, size_t length);
+
+namespace
+{
+    constexpr int kMapFixed = 0x10;   // FreeBSD's MAP_FIXED
+    constexpr int kMapAnon = 0x1000;  // FreeBSD's MAP_ANON
+    constexpr size_t kPage = 0x4000;  // the PS4's 16 KB
+
+    // Each direct mapping made, to give back on munmap: a table, as anything
+    // that allocates would come back here.
+    struct Direct
+    {
+        uintptr_t address;
+        size_t length;
+        off_t start;
+    };
+    Direct s_direct[8192];
+    std::atomic_flag s_directLock = ATOMIC_FLAG_INIT;
+    std::atomic<size_t> s_directBytes{0};
+
+    struct DirectLock
+    {
+        DirectLock()
+        {
+            while (s_directLock.test_and_set(std::memory_order_acquire))
+                sched_yield();
+        }
+        ~DirectLock() { s_directLock.clear(std::memory_order_release); }
+    };
+}
+
+namespace gh2::ps4
+{
+    size_t directMemoryInUse() { return s_directBytes.load(); }
+}
+
+extern "C" void *__wrap_mmap(void *address, size_t length, int protection, int flags, int fd, off_t offset)
+{
+    if (!(flags & kMapAnon) || (flags & kMapFixed) || fd != -1 || length == 0)
+        return __real_mmap(address, length, protection, flags, fd, offset);
+    const size_t size = (length + kPage - 1) & ~(kPage - 1);
+    off_t start = 0;
+    void *mapped = nullptr;
+    if (sceKernelAllocateDirectMemory(0, static_cast<off_t>(sceKernelGetDirectMemorySize()), size, kPage, 0 /* WB_ONION */,
+                                      &start) != 0)
+        return __real_mmap(address, length, protection, flags, fd, offset);
+    if (sceKernelMapDirectMemory(&mapped, size, protection & 3, 0, start, kPage) != 0)
+    {
+        sceKernelReleaseDirectMemory(start, size);
+        return __real_mmap(address, length, protection, flags, fd, offset);
+    }
+    std::memset(mapped, 0, size);
+    {
+        DirectLock lock;
+        for (Direct &d : s_direct)
+            if (d.address == 0)
+            {
+                d = {reinterpret_cast<uintptr_t>(mapped), size, start};
+                break;
+            }
+    }
+    s_directBytes += size;
+    return mapped;
+}
+
+extern "C" int __wrap_munmap(void *address, size_t length)
+{
+    const auto at = reinterpret_cast<uintptr_t>(address);
+    Direct found{};
+    {
+        DirectLock lock;
+        for (Direct &d : s_direct)
+            if (d.address == at && d.length == ((length + kPage - 1) & ~(kPage - 1)))
+            {
+                found = d;
+                d = {};
+                break;
+            }
+    }
+    const int unmapped = __real_munmap(address, length);
+    if (found.address)
+    {
+        sceKernelReleaseDirectMemory(found.start, found.length);
+        s_directBytes -= found.length;
+    }
+    return unmapped;
 }
 
 // malloc, wrapped (-Wl,--wrap=malloc) to name its first refusal in boot.log:

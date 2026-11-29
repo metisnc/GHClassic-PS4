@@ -75,7 +75,8 @@ namespace gh2
         {
             std::cerr << "[ps4] " << (m_frames - m_lastReportFrames) << " frames/s, " << m_frames << " in all, "
                       << shown.draws.size() << " draws in the last, " << (ps4::flexibleMemoryFree() >> 20)
-                      << " MB of flexible memory free" << std::endl;
+                      << " MB of flexible memory free, " << (ps4::directMemoryInUse() >> 20) << " MB direct in use"
+                      << std::endl;
             m_lastReportNs = now;
             m_lastReportFrames = m_frames;
         }
