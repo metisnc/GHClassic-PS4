@@ -47,6 +47,7 @@
 #include "host/record.h"
 #include "host/song_log.h"
 #include "host/ps4_trace.h"
+#include "host/ps4_profiler.h"
 #include "host/update.h"
 #include "host/vulkan_frontend.h"
 #include "save/save.h"
@@ -164,6 +165,8 @@ int main(int argc, char *argv[])
         }
         std::fclose(env);
     }
+    if (std::getenv("GHC_PROFILE"))
+        gh2::ps4::startProfiler();
 #endif
     // --data, taken out before anything reads the data directory, --bind
     // included, which is handed what is left.
