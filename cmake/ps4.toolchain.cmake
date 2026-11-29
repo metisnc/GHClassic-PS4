@@ -40,6 +40,7 @@ set(CMAKE_C_COMPILER "${_bin}clang${_exe}")
 set(CMAKE_CXX_COMPILER "${_bin}clang++${_exe}")
 set(CMAKE_AR "${_bin}llvm-ar${_exe}" CACHE FILEPATH "")
 set(CMAKE_RANLIB "${_bin}llvm-ranlib${_exe}" CACHE FILEPATH "")
+set(GHC_PS4_OBJCOPY "${_bin}llvm-objcopy${_exe}" CACHE FILEPATH "llvm-objcopy, which patches libc++.a (cmake/ps4.cmake)")
 set(GHC_PS4_LD "${_bin}ld.lld${_exe}" CACHE FILEPATH "ld.lld, which links the eboot's ELF")
 
 set(CMAKE_C_COMPILER_TARGET x86_64-pc-freebsd12-elf)

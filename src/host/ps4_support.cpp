@@ -176,6 +176,15 @@ extern "C" long __wrap_sysconf(int name)
     return -1;
 }
 
+// libc++'s pthread_cond_timedwait (cmake/ps4.cmake renames its call to this):
+// libc++.a was built with Linux's ETIMEDOUT, 110, where libkernel returns
+// FreeBSD's, 60.
+extern "C" int ghc_ps4_libcxx_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex, const timespec *until)
+{
+    const int waited = pthread_cond_timedwait(cond, mutex, until);
+    return waited == ETIMEDOUT ? 110 : waited;
+}
+
 // Sony's libc reads these to size its heap: extended, with no limit, as the
 // game's 128 MB of PS2 memory and its frames need far more than the default.
 // Unread, they do nothing.

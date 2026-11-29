@@ -12,11 +12,13 @@ set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
-foreach(GHC_SDL_ON SDL_DUMMYVIDEO SDL_DUMMYAUDIO)
+# Its virtual joysticks (host/ps4_input.cpp's controllers) come with HIDAPI,
+# which has no device backend here to use.
+foreach(GHC_SDL_ON SDL_DUMMYVIDEO SDL_DUMMYAUDIO SDL_HIDAPI SDL_VIRTUAL_JOYSTICK)
     set(${GHC_SDL_ON} ON CACHE BOOL "" FORCE)
 endforeach()
-foreach(GHC_SDL_OFF SDL_OFFSCREEN SDL_OPENGL SDL_OPENGLES SDL_VULKAN SDL_GPU SDL_RENDER SDL_CAMERA SDL_HIDAPI
-        SDL_DBUS SDL_IBUS SDL_LIBUDEV SDL_ALSA SDL_PULSEAUDIO SDL_PIPEWIRE SDL_JACK SDL_SNDIO SDL_OSS
+foreach(GHC_SDL_OFF SDL_OFFSCREEN SDL_OPENGL SDL_OPENGLES SDL_VULKAN SDL_GPU SDL_RENDER SDL_CAMERA
+        SDL_HIDAPI_LIBUSB SDL_HIDAPI_JOYSTICK SDL_DBUS SDL_IBUS SDL_LIBUDEV SDL_ALSA SDL_PULSEAUDIO SDL_PIPEWIRE SDL_JACK SDL_SNDIO SDL_OSS
         SDL_DISKAUDIO SDL_LIBURING SDL_X11 SDL_WAYLAND SDL_KMSDRM)
     set(${GHC_SDL_OFF} OFF CACHE BOOL "" FORCE)
 endforeach()
@@ -37,9 +39,26 @@ set(SDL2_DIR "${CMAKE_CURRENT_LIST_DIR}/ps4" CACHE PATH "Where raylib finds SDL2
 set(PLATFORM "SDL" CACHE STRING "" FORCE)
 set(OPENGL_VERSION "ES 2.0" CACHE STRING "" FORCE)
 
-# Sony's libraries, through OpenOrbis' stubs.
+# OpenOrbis' libc++.a was built against Linux's errno numbers, libkernel and
+# the C headers here use FreeBSD's: a condition_variable's timed wait that
+# timed out (60) read as an error (not 110) and threw. Its pthread_cond_timedwait
+# is pointed at host/ps4_support.cpp's, which numbers the timeout its way; the
+# rest of the build keeps libkernel's own.
+set(GHC_PS4_LIBCXX "${CMAKE_BINARY_DIR}/ps4/libc++.a")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ps4")
+execute_process(
+    COMMAND "${GHC_PS4_OBJCOPY}" --redefine-sym pthread_cond_timedwait=ghc_ps4_libcxx_cond_timedwait
+            "${OO_PS4_TOOLCHAIN}/lib/libc++.a" "${GHC_PS4_LIBCXX}"
+    RESULT_VARIABLE GHC_PS4_LIBCXX_RESULT
+    ERROR_VARIABLE GHC_PS4_LIBCXX_ERROR)
+if(NOT GHC_PS4_LIBCXX_RESULT EQUAL 0)
+    message(FATAL_ERROR "patching libc++.a: ${GHC_PS4_LIBCXX_ERROR}")
+endif()
+
+# Sony's libraries, through OpenOrbis' stubs, after the patched libc++.
 set(GHC_PS4_LIBS
-    -lScePigletv2VSH -lSceAudioOut -lScePad -lSceUserService -lSceVideoOut -lSceSysmodule -lkernel -lc++ -lc)
+    "${GHC_PS4_LIBCXX}"
+    -lScePigletv2VSH -lSceAudioOut -lScePad -lSceUserService -lSceVideoOut -lSceSysmodule -lkernel -lc)
 
 # The eboot: create-fself makes the ELF one the PS4 loads.
 function(ghc_ps4_eboot target)
