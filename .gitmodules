@@ -1,7 +1,7 @@
 [submodule "lib/PS2Recomp"]
 	path = lib/PS2Recomp
-	url = https://github.com/noahbaxter/PS2Recomp.git
-	branch = ghrecomp
+	url = https://github.com/metisnc/PS2Recomp.git
+	branch = ps4-port
 [submodule "lib/libchdr"]
 	path = lib/libchdr
 	url = https://github.com/rtissera/libchdr.git

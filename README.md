@@ -1,6 +1,12 @@
 > [!NOTE]
 > GH Classic is in active development. Expect bugs, missing features and things changing between releases.
 
+> [!TIP]
+> **This fork (`ps4-port` branch) runs GH Classic on a jailbroken PS4** at 60 fps, with the Guitar Hero PS3 guitar.
+> Build and install procedure: [PS4.md](PS4.md) (français / English).
+> **Ce fork fait tourner GH Classic sur PS4 jailbreakée** à 60 i/s, avec la guitare Guitar Hero PS3.
+> Procédure de compilation et d'installation : [PS4.md](PS4.md).
+
 # Guitar Hero Classic
 
 ![Guitar Hero II running in GH Classic](assets/gameplay.gif)
