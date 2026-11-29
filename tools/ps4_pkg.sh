@@ -4,10 +4,9 @@
 #
 #   tools/ps4_pkg.sh <build dir with eboot.bin> <OpenOrbis' PS4Toolchain> [python with Pillow]
 #
-# The package holds the game's program only: the player's disc image goes in
-# /data/GHClassic/PUT_DISC_HERE on the PS4, as it goes beside the game on a PC.
-# The program is recompiled from that disc, so a package is for its owner,
-# never to share.
+# The package holds the game's program only, as the PC release does: the
+# player's disc image goes in /data/GHClassic/PUT_DISC_HERE on the PS4, as it
+# goes beside the game on a PC, and every game file is read from it.
 set -euo pipefail
 
 BUILD="$(cd "$1" && pwd)"

@@ -13,20 +13,32 @@ la manette DualShock 4.
 
 Testé sur PS4 Pro, firmware 13.52, GoldHEN, avec Guitar Hero II (USA).
 
-> **Pas de .pkg à télécharger.** Le paquet contient le code du jeu, recompilé à
-> partir de *ton* disque : chacun le construit avec son propre dump, et ne le
-> partage pas. Ce dépôt ne contient aucun fichier du jeu.
+Le paquet ne contient **aucun fichier du jeu** : comme la version PC de GH Classic,
+c'est le programme seul. Le jeu lit tout le reste dans **ton** image disque, posée
+sur la PS4.
 
-### Ce qu'il faut
+### Installation
 
-- Une PS4 jailbreakée avec GoldHEN (installateur de paquets et serveur FTP).
-- Ton disque Guitar Hero II PS2 (USA SLUS-21447 ou Europe SLES-54442), en `.iso`,
-  `.chd` ou `.bin`.
-- Un PC sous Windows (procédure testée avec Git Bash). Linux et macOS devraient
-  marcher, sans avoir été testés.
-- Git, Python 3.11+, le runtime .NET (pour l'outil de paquet d'OpenOrbis).
+Il faut une PS4 jailbreakée avec GoldHEN, et ton image disque de Guitar Hero II PS2
+(USA SLUS-21447 ou Europe SLES-54442) en `.iso`, `.chd` ou `.bin`.
 
-### 1. Construire la version PC
+1. Télécharge `GHClassic-PS4-*.pkg` dans la [dernière release](https://github.com/metisnc/GHClassic/releases/latest).
+2. Active le serveur FTP de GoldHEN, envoie le `.pkg` sur la console (par exemple
+   dans `/data/pkg/`) et installe-le avec l'installateur de paquets de GoldHEN.
+3. Envoie ton image disque dans `/data/GHClassic/PUT_DISC_HERE/` (crée les dossiers
+   s'ils n'existent pas, ou lance une fois le jeu pour qu'il les crée).
+4. Lance **GH Classic** depuis l'écran d'accueil.
+
+Réglages, sauvegardes, `input.ini` et le journal `GHClassic.log` sont dans
+`/data/GHClassic`.
+
+### Compiler soi-même
+
+Pour construire le paquet à partir des sources : un PC sous Windows (procédure
+testée avec Git Bash ; Linux et macOS devraient marcher sans avoir été testés),
+Git, Python 3.11+ et le runtime .NET (pour l'outil de paquet d'OpenOrbis).
+
+#### 1. Construire la version PC
 
 Elle prépare le code recompilé, les shaders et le compilateur dont la version PS4 se
 sert.
@@ -41,7 +53,7 @@ Le jeu se lance sur le PC à la fin : il peut être refermé. Sous Windows, plac
 dépôt près de la racine du disque (par exemple `C:\GHC`) : certains chemins sont
 longs.
 
-### 2. Télécharger les outils PS4
+#### 2. Télécharger les outils PS4
 
 | Outil | Où | Quoi |
 | --- | --- | --- |
@@ -49,25 +61,15 @@ longs.
 | SDK PS4 de SMW (iHaiDeeZ) | [sdk-1](https://github.com/iHaiDeeZ/SMW/releases/tag/sdk-1) | `SMW-PS4-SDK-1.tar.xz` : libc++ 21 et le pilote Vulkan RADV pour le GPU de la PS4 |
 | ps4-kit (iHaiDeeZ) | [dépôt](https://github.com/iHaiDeeZ/ps4-kit) | `git clone`, testé au commit `c5a430f` |
 
-### 3. Compiler la version PS4
+#### 3. Compiler la version PS4
 
 ```sh
 tools/ps4_build.sh <OpenOrbis>/PS4Toolchain <dossier du SDK> <ps4-kit>
 ```
 
 Le paquet sort dans `build/ps4/IV0000-GHCL00001_00-GHCLASSIC0000000.pkg`. La
-première compilation est longue (le code recompilé est volumineux).
-
-### 4. Installer sur la PS4
-
-1. Active le FTP de GoldHEN, puis envoie le `.pkg` sur la console (par exemple dans
-   `/data/pkg/`) et installe-le avec l'installateur de paquets de GoldHEN.
-2. Envoie ton image disque dans `/data/GHClassic/PUT_DISC_HERE/`. Le dossier
-   `/data/GHClassic` est créé au premier lancement ; tu peux aussi le créer toi-même.
-3. Lance **GH Classic** depuis l'écran d'accueil.
-
-Réglages, sauvegardes, `input.ini` et le journal `GHClassic.log` sont dans
-`/data/GHClassic`.
+première compilation est longue (le code recompilé est volumineux). Il s'installe
+ensuite comme celui de la release.
 
 ### Manettes
 
@@ -103,20 +105,31 @@ sound, saves, the **Guitar Hero PS3 guitar** (USB dongle) and the DualShock 4.
 
 Tested on a PS4 Pro, firmware 13.52, GoldHEN, with Guitar Hero II (USA).
 
-> **No .pkg to download.** The package holds the game's code, recompiled from
-> *your* disc: everyone builds it from their own dump, and never shares it. This
-> repository holds no game files.
+The package holds **no game files**: like GH Classic's PC version, it is the
+program alone. The game reads everything else from **your** disc image, put on the
+PS4.
 
-### What you need
+### Installing
 
-- A jailbroken PS4 with GoldHEN (package installer and FTP server).
-- Your Guitar Hero II PS2 disc (USA SLUS-21447 or Europe SLES-54442), as `.iso`,
-  `.chd` or `.bin`.
-- A Windows PC (the procedure is tested with Git Bash). Linux and macOS should work
-  but are untested.
-- Git, Python 3.11+, the .NET runtime (for OpenOrbis' package tool).
+You need a jailbroken PS4 with GoldHEN, and your Guitar Hero II PS2 disc image (USA
+SLUS-21447 or Europe SLES-54442) as `.iso`, `.chd` or `.bin`.
 
-### 1. Build the PC version
+1. Download `GHClassic-PS4-*.pkg` from the [latest release](https://github.com/metisnc/GHClassic/releases/latest).
+2. Turn on GoldHEN's FTP server, send the `.pkg` to the console (`/data/pkg/`, say)
+   and install it with GoldHEN's package installer.
+3. Send your disc image to `/data/GHClassic/PUT_DISC_HERE/` (make the folders if
+   they are not there, or start the game once to make them).
+4. Start **GH Classic** from the home screen.
+
+Settings, saves, `input.ini` and the `GHClassic.log` log are in `/data/GHClassic`.
+
+### Building it yourself
+
+To build the package from source: a Windows PC (the procedure is tested with Git
+Bash; Linux and macOS should work but are untested), Git, Python 3.11+ and the .NET
+runtime (for OpenOrbis' package tool).
+
+#### 1. Build the PC version
 
 It makes the recompiled code, the shaders and the compiler the PS4 build uses.
 
@@ -129,7 +142,7 @@ scripts/play.cmd "C:/path/to/Guitar Hero II (USA).iso"   # scripts/play.sh off W
 The game starts on the PC at the end: you can close it. On Windows, keep the
 repository close to the drive's root (`C:\GHC`, say): some paths are long.
 
-### 2. Get the PS4 tools
+#### 2. Get the PS4 tools
 
 | Tool | Where | What |
 | --- | --- | --- |
@@ -137,24 +150,15 @@ repository close to the drive's root (`C:\GHC`, say): some paths are long.
 | SMW's PS4 SDK (iHaiDeeZ) | [sdk-1](https://github.com/iHaiDeeZ/SMW/releases/tag/sdk-1) | `SMW-PS4-SDK-1.tar.xz`: libc++ 21 and the RADV Vulkan driver for the PS4's GPU |
 | ps4-kit (iHaiDeeZ) | [repository](https://github.com/iHaiDeeZ/ps4-kit) | `git clone`, tested at commit `c5a430f` |
 
-### 3. Build the PS4 version
+#### 3. Build the PS4 version
 
 ```sh
 tools/ps4_build.sh <OpenOrbis>/PS4Toolchain <SDK folder> <ps4-kit>
 ```
 
 The package comes out as `build/ps4/IV0000-GHCL00001_00-GHCLASSIC0000000.pkg`. The
-first build takes a while (the recompiled code is large).
-
-### 4. Install on the PS4
-
-1. Turn on GoldHEN's FTP, send the `.pkg` to the console (`/data/pkg/`, say) and
-   install it with GoldHEN's package installer.
-2. Send your disc image to `/data/GHClassic/PUT_DISC_HERE/`. `/data/GHClassic` is
-   made on the first launch; you can also make it yourself.
-3. Start **GH Classic** from the home screen.
-
-Settings, saves, `input.ini` and the `GHClassic.log` log are in `/data/GHClassic`.
+first build takes a while (the recompiled code is large). It installs as the
+release's does.
 
 ### Controllers
 
