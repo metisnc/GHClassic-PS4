@@ -201,7 +201,7 @@ namespace gh2::script
         struct UiPollTag;
         void onUiPoll(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            if (!s_uiRan && !building().draws.empty())
+            if (!s_uiRan && (!building().draws.empty() || finishedDrew()))
                 readyUi(rdram, ctx, runtime);
         }
 

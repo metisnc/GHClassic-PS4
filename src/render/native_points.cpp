@@ -25,9 +25,14 @@
 #include "render/frame.h"
 #include "render/native_mesh.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <memory>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace gh2
 {
@@ -106,28 +111,143 @@ namespace gh2
             return true;
         }
 
-        bool hidden(const Frame &frame, const Frame::PointTest &test)
+        // The last finished frame as its point tests need it: its cameras,
+        // its tests, and the draws that can hide a point, each with what
+        // hidden() asks of it. The frame itself goes to the host thread
+        // whole, moved rather than copied.
+        struct Kept
         {
-            if (test.camera >= frame.cameras.size())
-                return false;
-            const Camera &camera = frame.cameras[test.camera];
-            const float *eye = camera.eye;
-            const DrawCall *last = nullptr;
-            for (const DrawCall &draw : frame.draws)
+            std::shared_ptr<const MeshData> mesh;
+            Matrix world;
+            uint32_t camera;
+        };
+        struct KeptFrame
+        {
+            std::vector<Camera> cameras;
+            std::vector<Frame::PointTest> tests;
+            std::vector<Kept> draws;
+        } s_kept;
+
+        // A mesh the frame's tests are put to, as hidden() took them: its
+        // draw, the camera's eye in its space (toLocal, once for all the
+        // tests), and the world box around it, which most lines from the
+        // eye to a point miss whole.
+        struct Blocker
+        {
+            const Kept *draw;
+            float lo[3], hi[3];
+        };
+
+        // Each mesh's own box, kept while the mesh lives: a venue's meshes
+        // last the song, and walking all their vertices every frame cost
+        // more than the tests saved. The weak pointer tells a mesh freed,
+        // and another made at its address, from the one boxed.
+        struct MeshBox
+        {
+            std::weak_ptr<const MeshData> mesh;
+            bool empty;
+            float lo[3], hi[3];
+        };
+        std::unordered_map<const MeshData *, MeshBox> s_boxes;
+
+        const MeshBox &boxOf(const std::shared_ptr<const MeshData> &mesh)
+        {
+            auto found = s_boxes.find(mesh.get());
+            if (found != s_boxes.end() && found->second.mesh.lock() == mesh)
+                return found->second;
+            if (s_boxes.size() > 50000u)
+                s_boxes.clear();
+            MeshBox box{mesh, true, {1.0e30f, 1.0e30f, 1.0e30f}, {-1.0e30f, -1.0e30f, -1.0e30f}};
+            for (const uint16_t index : mesh->indices)
+                for (int i = 0; i < 3; ++i)
+                {
+                    box.lo[i] = std::min(box.lo[i], mesh->verts[index].pos[i]);
+                    box.hi[i] = std::max(box.hi[i], mesh->verts[index].pos[i]);
+                }
+            box.empty = box.lo[0] > box.hi[0];
+            return s_boxes[mesh.get()] = std::move(box);
+        }
+
+        // A camera's blockers: the frame's draws hidden() tested, in its
+        // order and with its rules, each mesh's passes once.
+        std::vector<Blocker> blockersFor(const KeptFrame &frame, const Camera &camera)
+        {
+            std::vector<Blocker> out;
+            const Kept *last = nullptr;
+            for (const Kept &draw : frame.draws)
             {
                 // A camera is listed again after another's draws.
-                if (draw.screen || draw.skinned || !draw.mesh ||
-                    std::memcmp(&frame.cameras[draw.camera], &camera, sizeof(Camera)) != 0)
-                    continue;
-                const uint32_t z = draw.material.zMode;
-                if (z != milo::mat::kZNormal && z != milo::mat::kZForce && z != milo::mat::kZDecal)
+                if (std::memcmp(&frame.cameras[draw.camera], &camera, sizeof(Camera)) != 0)
                     continue;
                 // A mesh's passes are one mesh.
                 if (last && draw.mesh == last->mesh && draw.world == last->world)
                     continue;
                 last = &draw;
+                Blocker blocker{&draw, {}, {}};
+                // The mesh's box in its space, then the world box of its
+                // eight corners (rows are the axes, row 3 the position).
+                const MeshBox &box = boxOf(draw.mesh);
+                if (box.empty)
+                    continue; // no triangles: crosses() finds nothing
+                const float *lo = box.lo, *hi = box.hi;
+                const float *m = draw.world.data();
+                for (int i = 0; i < 3; ++i)
+                {
+                    blocker.lo[i] = blocker.hi[i] = m[12 + i];
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        const float a = m[axis * 4 + i] * lo[axis], b = m[axis * 4 + i] * hi[axis];
+                        blocker.lo[i] += std::min(a, b);
+                        blocker.hi[i] += std::max(a, b);
+                    }
+                }
+                out.push_back(blocker);
+            }
+            return out;
+        }
+
+        // Whether the segment from `a` to `b`, run on to 1 + kSlack of its
+        // length as crosses() takes it, meets the box. Widened so that a hit
+        // crosses() would find is never missed for a rounding.
+        bool meetsBox(const Blocker &blocker, const float a[3], const float b[3])
+        {
+            float t0 = 0.0f, t1 = 1.0f + kSlack;
+            for (int i = 0; i < 3; ++i)
+            {
+                const float pad = 1.0e-3f * (1.0f + std::fabs(blocker.lo[i]) + std::fabs(blocker.hi[i]));
+                const float lo = blocker.lo[i] - pad, hi = blocker.hi[i] + pad;
+                const float d = b[i] - a[i];
+                if (std::fabs(d) < 1.0e-20f)
+                {
+                    if (a[i] < lo || a[i] > hi)
+                        return false;
+                    continue;
+                }
+                float n = (lo - a[i]) / d, f = (hi - a[i]) / d;
+                if (n > f)
+                    std::swap(n, f);
+                t0 = std::max(t0, n);
+                t1 = std::min(t1, f);
+                if (t0 > t1)
+                    return false;
+            }
+            return true;
+        }
+
+        // Whether a tested point is hidden: any blocker whose triangles the
+        // line from the eye to the point crosses, as hidden() was asked
+        // before, its local sums unchanged.
+        bool hidden(const Camera &camera, const std::vector<Blocker> &blockers, const Frame::PointTest &test)
+        {
+            for (const Blocker &blocker : blockers)
+            {
+                if (!meetsBox(blocker, camera.eye, test.point))
+                    continue;
+                // The eye and the point in the mesh's space, as hidden() took
+                // them: a world it cannot invert hides nothing.
                 float from[3], to[3];
-                if (toLocal(draw.world, eye, from) && toLocal(draw.world, test.point, to) && crosses(*draw.mesh, from, to))
+                if (toLocal(blocker.draw->world, camera.eye, from) && toLocal(blocker.draw->world, test.point, to) &&
+                    crosses(*blocker.draw->mesh, from, to))
                     return true;
             }
             return false;
@@ -137,18 +257,53 @@ namespace gh2
         {
             const uint32_t returnTo = GPR_U32(ctx, 31);
             const uint32_t sentinel = GPR_U32(ctx, 4) + kTests;
-            const Frame &frame = previous();
+            const KeptFrame &frame = s_kept;
             // The last test of each object still in the Rnd's list.
             std::map<uint32_t, const Frame::PointTest *> asked;
             for (const Frame::PointTest &test : frame.tests)
                 asked[test.object] = &test;
+            // Each camera's blockers made once for all its tests. A solo's
+            // strobes test dozens of points a frame against hundreds of
+            // meshes: tested whole each time, that took half the PS4's game
+            // thread and the song fell to 45 fps.
+            std::map<uint32_t, std::vector<Blocker>> blockers;
             for (uint32_t node = load<uint32_t>(rdram, sentinel); node != sentinel && node != 0u; node = load<uint32_t>(rdram, node))
             {
                 const uint32_t object = load<uint32_t>(rdram, node + kTestObject);
-                if (const auto it = asked.find(object); it != asked.end())
-                    store<uint32_t>(rdram, object + kObjectShows, hidden(frame, *it->second) ? 0u : 1u);
+                const auto it = asked.find(object);
+                if (it == asked.end())
+                    continue;
+                const Frame::PointTest &test = *it->second;
+                bool shows = true;
+                if (test.camera < frame.cameras.size())
+                {
+                    const Camera &camera = frame.cameras[test.camera];
+                    auto found = blockers.find(test.camera);
+                    if (found == blockers.end())
+                        found = blockers.emplace(test.camera, blockersFor(frame, camera)).first;
+                    shows = !hidden(camera, found->second, test);
+                }
+                store<uint32_t>(rdram, object + kObjectShows, shows ? 1u : 0u);
             }
             ctx->pc = returnTo;
+        }
+    }
+
+    void keepForPointTests(const Frame &frame)
+    {
+        s_kept.cameras = frame.cameras;
+        s_kept.tests = frame.tests;
+        s_kept.draws.clear();
+        // Only what can hide a point: hidden()'s own rules, the camera's
+        // aside (a test's camera is matched as the tests are run).
+        for (const DrawCall &draw : frame.draws)
+        {
+            if (draw.screen || draw.skinned || !draw.mesh || draw.camera >= frame.cameras.size())
+                continue;
+            const uint32_t z = draw.material.zMode;
+            if (z != milo::mat::kZNormal && z != milo::mat::kZForce && z != milo::mat::kZDecal)
+                continue;
+            s_kept.draws.push_back({draw.mesh, draw.world, draw.camera});
         }
     }
 

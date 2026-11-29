@@ -16,10 +16,10 @@ namespace gh2
         return frame;
     }
 
-    Frame &previous()
+    bool &finishedDrew()
     {
-        static Frame frame;
-        return frame;
+        static bool drew = false;
+        return drew;
     }
 
     uint32_t internCamera(const Camera &camera)

@@ -85,9 +85,37 @@ namespace gh2
             static int16_t out[2][kPs4Frames * 2u];
             int which = 0;
             bool told = false;
+            // In the log, at most every 10 s and only when there were any:
+            // the blocks whose mix took longer than one plays (the port ran
+            // dry, the sound falling that much behind the song's clock).
+            using Clock = std::chrono::steady_clock;
+            const double periodMs = 1000.0 * kPs4Frames / kAudioRate;
+            uint32_t blocks = 0, late = 0;
+            double renderSum = 0.0, renderMost = 0.0, lateMs = 0.0;
+            Clock::time_point reported = Clock::now();
             while (s_ps4Running.load(std::memory_order_relaxed))
             {
+                const Clock::time_point renderStart = Clock::now();
                 render(mix, kPs4Frames);
+                const double renderMs = std::chrono::duration<double, std::milli>(Clock::now() - renderStart).count();
+                ++blocks;
+                renderSum += renderMs;
+                renderMost = std::max(renderMost, renderMs);
+                if (renderMs > periodMs)
+                {
+                    ++late;
+                    lateMs += renderMs - periodMs;
+                }
+                if (Clock::now() - reported >= std::chrono::seconds(10))
+                {
+                    if (late != 0u)
+                        std::cerr << "[audio] last 10 s: " << blocks << " blocks, mix " << renderSum / blocks << " ms mean, "
+                              << renderMost << " ms most, " << late << " over " << periodMs << " ms (" << lateMs
+                              << " ms behind)" << std::endl;
+                    blocks = late = 0;
+                    renderSum = renderMost = lateMs = 0.0;
+                    reported = Clock::now();
+                }
                 record::audio(mix.data(), kPs4Frames);
                 for (size_t i = 0; i < kPs4Frames * 2u; ++i)
                     out[which][i] = static_cast<int16_t>(std::clamp(mix[i], -1.0f, 1.0f) * 32767.0f);

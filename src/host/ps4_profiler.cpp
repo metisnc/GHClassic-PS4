@@ -4,7 +4,8 @@
 // keeps the interrupted instruction and the thread. Every five seconds
 // /data/GHClassic/profile.log gets the window's busiest threads and, for
 // each, its most sampled instructions, with the song's time. Runtime
-// addresses: less 0x400000, they are the ELF's, for llvm-symbolizer.
+// addresses: less 0x400000, they are the ELF's, for llvm-symbolizer. One
+// with its top bit set was in a system library, called from there.
 //
 // The signal goes through libkernel's sigaction with FreeBSD's structures,
 // the interrupted instruction read from the PS4's ucontext (rip at 224, as
@@ -68,6 +69,16 @@ namespace
         const uint32_t at = s_written.load(std::memory_order_relaxed);
         Sample &sample = s_samples[at & (kRing - 1u)];
         sample.rip = u ? *reinterpret_cast<const uint64_t *>(u + 224) : 0;
+        // In a system library (above the game's code): the word at the
+        // stack's top, the return into the caller for a leaf like a system
+        // call's stub, kept with its top bit set to tell it apart.
+        if (u && sample.rip >= 0x10000000u)
+        {
+            const uint64_t rsp = *reinterpret_cast<const uint64_t *>(u + 248);
+            const uint64_t back = rsp ? *reinterpret_cast<const uint64_t *>(rsp) : 0u;
+            if (back >= 0x400000u && back < 0x10000000u)
+                sample.rip = back | (1ull << 63);
+        }
         sample.thread = reinterpret_cast<uint64_t>(pthread_self());
         s_written.store(at + 1u, std::memory_order_release);
     }

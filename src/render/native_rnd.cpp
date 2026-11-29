@@ -12,6 +12,7 @@
 #include "ps2_runtime_macros.h"
 #include "render/camera.h"
 #include "render/frame.h"
+#include "render/native_points.h"
 #include "render/look.h"
 #include "render/texture_store.h"
 #include "settings/settings.h"
@@ -87,7 +88,6 @@ namespace gh2
             s_holding = true;
             Frame &frame = building();
             const uint64_t serial = frame.serial + 1u;
-            previous() = std::move(frame);
             frame = Frame{};
             frame.serial = serial;
             for (uint32_t i = 0; i < 4; ++i)
@@ -202,7 +202,12 @@ namespace gh2
                 timing::takePress(building().pressEventNs, building().pressReadNs);
                 timing::gameFrame(building().publishedNs);
             }
-            frames().publish(building());
+            // The frame goes to the host thread moved, not copied: its draws'
+            // copies (their bones, names and shared meshes) took a tenth of
+            // the PS4's game thread. The point tests keep what they read.
+            keepForPointTests(building());
+            finishedDrew() = !building().draws.empty();
+            frames().publish(std::move(building()));
             building().venue = false;
             textures::endFrame();
             look::endFrame();

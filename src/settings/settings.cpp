@@ -459,6 +459,12 @@ namespace gh2::settings
 
     void rereadGraphics()
     {
+        // Looked at every 30th frame, half a second: the file's time is a
+        // system call, which on the PS4 took 4% of the game thread asked
+        // at every frame.
+        static uint32_t frames = 0;
+        if (frames++ % 30u != 0u)
+            return;
         std::error_code error;
         const auto written = std::filesystem::last_write_time(path(), error);
         static auto seen = written;

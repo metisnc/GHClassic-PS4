@@ -117,15 +117,19 @@ namespace gh2
     class FrameQueue
     {
     public:
-        void publish(const Frame &frame)
+        void publish(Frame &&frame)
         {
+            Frame dropped;
             {
                 std::lock_guard lock(m_mutex);
                 // Room for one frame of jitter and no more, so a host stall
                 // leaves at most one frame of extra delay.
                 if (m_frames.size() >= kDepth)
+                {
+                    dropped = std::move(m_frames.front()); // freed outside the lock
                     m_frames.pop_front();
-                m_frames.push_back(frame);
+                }
+                m_frames.push_back(std::move(frame));
                 ++m_published;
             }
             m_ready.notify_one();
@@ -183,8 +187,10 @@ namespace gh2
     // EndDrawing. Game thread only.
     Frame &building();
 
-    // The frame built before it. Game thread only.
-    Frame &previous();
+    // Whether the last finished frame drew anything: it is handed to the
+    // host thread moved, so building() is empty until the next begins.
+    // Game thread only.
+    bool &finishedDrew();
 
     // `camera`'s index in the building frame; consecutive draws through the
     // same camera share one.
