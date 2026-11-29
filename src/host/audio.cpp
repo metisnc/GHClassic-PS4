@@ -7,9 +7,15 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef __PS4__
+#include <orbis/AudioOut.h>
+#include <orbis/UserService.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -62,6 +68,71 @@ namespace gh2
             SDL_PutAudioStreamData(stream, buffer.data(), static_cast<int>(frames * 2u * sizeof(float)));
         }
 
+#ifdef __PS4__
+        // The PS4's own output, which SDL has no driver for: the mix as 16-bit
+        // stereo into sceAudioOut's main port, 512 frames (10.7 ms) at a
+        // time, as SDL's device takes it elsewhere. sceAudioOutOutput blocks
+        // until the block before has played, which paces the thread; two
+        // blocks take turns, so the one playing is never written over.
+        constexpr size_t kPs4Frames = 512u;
+        int s_ps4Port = -1;
+        std::thread s_ps4Thread;
+        std::atomic<bool> s_ps4Running{false};
+
+        void runPs4()
+        {
+            std::vector<float> mix;
+            static int16_t out[2][kPs4Frames * 2u];
+            int which = 0;
+            bool told = false;
+            while (s_ps4Running.load(std::memory_order_relaxed))
+            {
+                render(mix, kPs4Frames);
+                record::audio(mix.data(), kPs4Frames);
+                for (size_t i = 0; i < kPs4Frames * 2u; ++i)
+                    out[which][i] = static_cast<int16_t>(std::clamp(mix[i], -1.0f, 1.0f) * 32767.0f);
+                const int played = sceAudioOutOutput(s_ps4Port, out[which]);
+                if (played < 0)
+                {
+                    if (!told)
+                        std::cerr << "[audio] sceAudioOutOutput: 0x" << std::hex << static_cast<uint32_t>(played)
+                                  << std::dec << std::endl;
+                    told = true;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                which ^= 1;
+            }
+            sceAudioOutOutput(s_ps4Port, nullptr); // the last block played out
+        }
+
+        bool openPs4()
+        {
+            sceUserServiceInitialize(nullptr);
+            const int init = sceAudioOutInit();
+            if (init != 0 && static_cast<uint32_t>(init) != 0x8026000Eu) // already initialised
+            {
+                std::cerr << "[audio] sceAudioOutInit: 0x" << std::hex << static_cast<uint32_t>(init) << std::dec
+                          << std::endl;
+                return false;
+            }
+            s_ps4Port = sceAudioOutOpen(0xFF /* the system user */, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, kPs4Frames,
+                                        kAudioRate, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
+            if (s_ps4Port <= 0)
+            {
+                std::cerr << "[audio] sceAudioOutOpen: 0x" << std::hex << static_cast<uint32_t>(s_ps4Port) << std::dec
+                          << std::endl;
+                s_ps4Port = -1;
+                return false;
+            }
+            s_periodMs = static_cast<float>(kPs4Frames) * 1000.0f / static_cast<float>(kAudioRate);
+            s_ps4Running = true;
+            s_ps4Thread = std::thread(runPs4);
+            std::cerr << "[audio] PS4 audio out, port " << s_ps4Port << ", " << kAudioRate << " Hz, 2 ch, buffer "
+                      << kPs4Frames << " frames (" << s_periodMs << " ms)" << std::endl;
+            return true;
+        }
+#endif
+
         // Muted: 10 ms at a time against the host clock, as a device would.
         void runTimer()
         {
@@ -102,6 +173,12 @@ namespace gh2
             mixAudioTo(ps2x::host_clock::now());
             return;
         }
+#ifdef __PS4__
+        // The console's own output; failing that, the game runs on muted.
+        if (!mute && openPs4())
+            return;
+        mute = true;
+#endif
         if (mute)
         {
             s_timerRunning = true;
@@ -152,6 +229,15 @@ namespace gh2
 
     void closeAudio()
     {
+#ifdef __PS4__
+        if (s_ps4Thread.joinable())
+        {
+            s_ps4Running = false;
+            s_ps4Thread.join();
+            sceAudioOutClose(s_ps4Port);
+            s_ps4Port = -1;
+        }
+#endif
         if (s_timer.joinable())
         {
             s_timerRunning = false;
