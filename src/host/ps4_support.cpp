@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <sys/types.h>
 
 namespace
@@ -321,6 +322,32 @@ extern "C" int __wrap_munmap(void *address, size_t length)
         s_directBytes -= found.length;
     }
     return unmapped;
+}
+
+// clock_gettime is libkernel's, numbering clocks FreeBSD's way, and called
+// with the Linux numbers of the headers here (and of libc++.a): Linux's
+// CLOCK_MONOTONIC, 1, is FreeBSD's CLOCK_VIRTUAL, the process's CPU time,
+// so every steady clock (the game's, SDL's, std::chrono's) ran only while
+// the CPU worked, and a second could last six. Wrapped
+// (-Wl,--wrap=clock_gettime) to ask for FreeBSD's own.
+extern "C" int __real_clock_gettime(int clock, timespec *now);
+
+extern "C" int __wrap_clock_gettime(int clock, timespec *now)
+{
+    int freeBsd;
+    switch (clock)
+    {
+    case 0: freeBsd = 0; break;   // CLOCK_REALTIME
+    case 1: freeBsd = 4; break;   // CLOCK_MONOTONIC
+    case 2: freeBsd = 15; break;  // CLOCK_PROCESS_CPUTIME_ID
+    case 3: freeBsd = 14; break;  // CLOCK_THREAD_CPUTIME_ID
+    case 4: freeBsd = 4; break;   // CLOCK_MONOTONIC_RAW
+    case 5: freeBsd = 10; break;  // CLOCK_REALTIME_COARSE: REALTIME_FAST
+    case 6: freeBsd = 12; break;  // CLOCK_MONOTONIC_COARSE: MONOTONIC_FAST
+    case 7: freeBsd = 5; break;   // CLOCK_BOOTTIME: UPTIME
+    default: freeBsd = clock; break;
+    }
+    return __real_clock_gettime(freeBsd, now);
 }
 
 // malloc, wrapped (-Wl,--wrap=malloc) to name its first refusal in boot.log:

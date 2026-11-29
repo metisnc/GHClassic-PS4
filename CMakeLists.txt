@@ -820,7 +820,7 @@ if(GHC_PS4)
     target_link_options(GHClassic PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=pthread_mutexattr_init
         -Wl,--wrap=pthread_mutexattr_settype -Wl,--wrap=pthread_mutexattr_destroy -Wl,--wrap=pthread_mutex_init
         -Wl,--wrap=pthread_once -Wl,--wrap=sysconf -Wl,--wrap=malloc
-        -Wl,--wrap=mmap -Wl,--wrap=munmap)
+        -Wl,--wrap=mmap -Wl,--wrap=munmap -Wl,--wrap=clock_gettime)
     ghc_ps4_eboot(GHClassic)
 else()
     target_link_libraries(GHClassic PRIVATE
