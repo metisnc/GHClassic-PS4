@@ -84,7 +84,7 @@ function(ghc_ps4_app target vulkan_headers)
     foreach(fn openat fstatat unlinkat fchdir fchmodat getcwd realpath utimensat malloc_usable_size)
         target_link_options(${target} PRIVATE --undefined=${fn})
     endforeach()
-    target_link_options(${target} PRIVATE --no-dependent-libraries)
+    target_link_options(${target} PRIVATE --no-dependent-libraries --wrap=system)
     target_link_libraries(${target} PRIVATE ${GHC_PS4_LIBS})
 
     if(CMAKE_HOST_WIN32)

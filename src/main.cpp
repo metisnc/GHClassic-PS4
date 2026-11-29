@@ -128,6 +128,42 @@ int main(int argc, char *argv[])
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.
     gh2::settings::useDataDir("/data/GHClassic");
+    // /data/GHClassic/env.txt, when there is one: KEY=VALUE lines set before
+    // Vulkan starts, for the driver's debug options (RADV_DEBUG, ACO_DEBUG),
+    // changed over FTP without a new package. In the log once it is open.
+    std::string ps4Env;
+    if (FILE *env = std::fopen("/data/GHClassic/env.txt", "r"))
+    {
+        char line[512];
+        while (std::fgets(line, sizeof line, env))
+        {
+            std::string text(line);
+            while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+                text.pop_back();
+            const size_t eq = text.find('=');
+            if (text.empty() || text[0] == '#' || eq == std::string::npos)
+                continue;
+            // GHC_STDERR=<file>: the C stderr (the driver's messages and
+            // RADV_DEBUG=shaders' dumps) into a file.
+            if (text.compare(0, eq, "GHC_STDERR") == 0)
+            {
+                // freopen fails here (no dup3 on the PS4): musl's stderr is pointed at
+                // the file's descriptor instead, its FILE's fd at byte 120.
+                if (FILE *file = std::fopen(text.substr(eq + 1).c_str(), "w"))
+                {
+                    int *const stderrFd = reinterpret_cast<int *>(reinterpret_cast<char *>(stderr) + 120);
+                    const int fileFd = *reinterpret_cast<int *>(reinterpret_cast<char *>(file) + 120);
+                    if (*stderrFd == 2 && fileFd > 2)
+                        *stderrFd = fileFd;
+                    text += " [stderr fd " + std::to_string(*stderrFd) + ", file fd " + std::to_string(fileFd) + "]";
+                }
+            }
+            else
+                setenv(text.substr(0, eq).c_str(), text.substr(eq + 1).c_str(), 1);
+            ps4Env += (ps4Env.empty() ? "" : " ") + text;
+        }
+        std::fclose(env);
+    }
 #endif
     // --data, taken out before anything reads the data directory, --bind
     // included, which is handed what is left.
@@ -299,6 +335,10 @@ int main(int argc, char *argv[])
     if (verbose)
         gh2::log::setVerbose();
     GHC_PS4_TRACE("log open");
+#ifdef __PS4__
+    if (!ps4Env.empty())
+        std::cerr << "[ps4] env.txt: " << ps4Env << std::endl;
+#endif
     gh2::log::system();
     std::cerr << "[settings] " << gh2::settings::describe() << std::endl;
 
