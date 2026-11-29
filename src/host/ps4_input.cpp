@@ -16,6 +16,7 @@
 #include <cstring>
 #include <iostream>
 #include <pthread.h>
+#include <string>
 
 extern "C" int sceSysmoduleLoadModule(uint16_t id);
 
@@ -341,11 +342,21 @@ namespace gh2::ps4_input
                 int failures = 0;
                 long restSum = 0;
                 int restCount = 0;
-                while (failures < 50 && !s_stop)
+                int lastResult = 0;
+                while (failures < 20 && !s_stop)
                 {
                     uint8_t report[64];
                     int32_t got = 0;
                     const int result = usbdInterruptTransfer(handle, endpoint, report, packet, &got, 100);
+                    // What a read that brought nothing said, once each time it
+                    // changes: the PS4 answers an idle guitar's with no report
+                    // in its own way, which once counted as unplugged and
+                    // dropped the guitar every five seconds.
+                    if (!(result == 0 && got > 0) && result != lastResult)
+                    {
+                        std::cerr << "[ps4] guitar: a read gave " << result << " with " << got << " bytes" << std::endl;
+                        lastResult = result;
+                    }
                     if (result == 0 && got > 0)
                     {
                         failures = 0;
@@ -358,8 +369,13 @@ namespace gh2::ps4_input
                                 s_tiltRest = static_cast<int>(restSum / restCount);
                         }
                     }
-                    else if (result != -7) // -7, a timeout: nothing pressed
+                    // Gone only on libusb's no device (-4), I/O error (-1) or
+                    // stall (-9); a timeout or an empty read is the guitar
+                    // with nothing new to say.
+                    else if (result == -4 || result == -1 || result == -9)
                         ++failures;
+                    else
+                        sceKernelUsleep(1000);
                 }
                 // Unplugged, or failing: everything let go, and look again.
                 s_guitarConnected = false;
@@ -483,6 +499,22 @@ namespace gh2::ps4_input
             press(s_guitar, SDL_GAMEPAD_BUTTON_DPAD_LEFT, hat == kHatLeft);
             press(s_guitar, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, hat == kHatRight);
             axis(s_guitar, SDL_GAMEPAD_AXIS_RIGHTX, s_whammy);
+
+            // What is held, in the log when it changes: with no picture yet,
+            // how a player sees the guitar read.
+            char held[96];
+            std::snprintf(held, sizeof held, "%c%c%c%c%c%s%s%s%s%s whammy %d%%",
+                          frets & 0x01 ? 'G' : '-', frets & 0x02 ? 'R' : '-', frets & 0x04 ? 'Y' : '-',
+                          frets & 0x08 ? 'B' : '-', frets & 0x10 ? 'O' : '-',
+                          hat == kHatUp ? " strum up" : hat == kHatDown ? " strum down" : "",
+                          s_select ? " star power" : "", s_start ? " start" : "", s_ps ? " PS" : "",
+                          tilted() ? " tilt" : "", s_whammy * 100 / 32767 / 25 * 25);
+            static std::string s_held;
+            if (s_held != held)
+            {
+                s_held = held;
+                std::cerr << "[ps4] guitar: " << held << std::endl;
+            }
             return false;
         }
 
