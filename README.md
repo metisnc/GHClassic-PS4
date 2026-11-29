@@ -14,12 +14,11 @@ GH Classic PS4 is the PS4 port of [GH Classic](https://github.com/noahbaxter/GHC
 
 GH Classic PS4 fait tourner **Guitar Hero II** (PS2) nativement sur une PS4 jailbreakée. Ce n'est pas un émulateur : le code du jeu a été recompilé pour le processeur de la PS4, et l'image est dessinée par le moteur Vulkan de GH Classic sur le GPU de la console.
 
-- **60 images par seconde** en partie, avec l'antialiasing MSAA 4x et l'éclairage « next gen »
+- **60 images par seconde** en partie, avec l'antialiasing MSAA 4x et le flou de profondeur
 - **Guitare Guitar Hero PS3** par son dongle USB, que la PS4 refuse d'habitude, et **DualShock 4**
 - **Plusieurs jeux en un** : mets les disques côte à côte et tout est jouable
   - **Guitar Hero II** (PS2) : obligatoire, c'est le jeu de base
   - **Guitar Hero** et **Rocks the 80s** (PS2) : leurs carrières, leurs chansons et leurs décors
-  - **Guitar Hero II Xbox 360** : ses chansons, et les salles, personnages et guitares en HD
 - **Chansons custom au format Clone Hero** : les setlists de GH3, World Tour, GH5, Warriors of Rock, GH Live, Rock Band et des milliers de charts communautaires. Le dossier peut être **partagé avec Clone Hero PS4**, pour ne garder qu'une copie.
 - Tout ce qu'apporte GH Classic : partie rapide mélangeant toutes les chansons, tous les personnages, guitares et salles, profils, sauvegardes, entraînement, chansons accélérées, réglages modernes (vitesse des notes, longueur de la piste, synchro audio/vidéo…)
 
@@ -43,7 +42,8 @@ Le paquet ne contient **aucun fichier du jeu** : tout est lu dans ton image disq
 | Guitar Hero II (PS2) | le jeu de base, obligatoire |
 | Guitar Hero (PS2) | carrière et chansons de GH1 |
 | Guitar Hero Encore: Rocks the 80s (PS2) | carrière et chansons des 80s |
-| Guitar Hero II (Xbox 360) | ses chansons ; salles, personnages et guitares HD |
+
+> **Pas de disque Xbox 360 sur PS4.** GH Classic sait aussi lire le disque Xbox 360 de GH2 (salles, personnages et guitares HD), mais ce rendu HD est trop lourd pour le GPU de la PS4 : 20 ms par image au lieu de 3,5 ms en SD, soit environ 40 images par seconde dans les salles des chansons custom. Garde le rendu PS2 (`venues`, `characters` et `guitars` = `sd`, `lighting = last_gen` dans `settings.ini`).
 
 **Des chansons custom** (format Clone Hero : un dossier par chanson avec `notes.mid` ou `notes.chart`, `song.ini` et l'audio en `.ogg`, `.opus`, `.mp3`, `.wav` ou `.aiff`) :
 
@@ -67,7 +67,7 @@ Les chansons sont cherchées à chaque démarrage. Un chart présent plusieurs f
 Dans les menus : Croix valide, Rond revient, **Triangle = jaune**.
 
 - **Choisir le jeu des menus** : l'écran de changement de thème habille les menus en GH1, GH2 ou 80s.
-- **Choisir la setlist** : dans la liste des chansons de la partie rapide, **maintiens jaune** (Triangle) pour choisir entre GH1, GH2, GH2X, 80s et « custom ».
+- **Choisir la setlist** : dans la liste des chansons de la partie rapide, **maintiens jaune** (Triangle) pour choisir entre GH1, GH2, 80s et « custom ».
 - **Dans la setlist custom** : les chansons sont rangées par dossier, donc par jeu. **SORT** trie par artiste, titre, genre, durée, etc., et **SECTION** saute directement à un jeu.
 
 Réglages, sauvegardes, `input.ini` et le journal `GHClassic.log` sont dans `/data/GHClassic`. Les options sont dans le jeu, et `settings.ini` en contient quelques autres.
@@ -90,12 +90,11 @@ Procédure complète, outils et options de diagnostic : [PS4.md](PS4.md).
 
 GH Classic PS4 runs **Guitar Hero II** (PS2) natively on a jailbroken PS4. It is not an emulator: the game's code is recompiled for the PS4's CPU, and the picture is drawn by GH Classic's Vulkan engine on the console's GPU.
 
-- **60 frames per second** in songs, with 4x MSAA and next-gen lighting
+- **60 frames per second** in songs, with 4x MSAA and depth of field
 - **Guitar Hero PS3 guitar** through its USB dongle, which the PS4 normally turns away, and the **DualShock 4**
 - **Several games in one**: put the discs side by side and everything plays
   - **Guitar Hero II** (PS2): required, the base game
   - **Guitar Hero** and **Rocks the 80s** (PS2): their careers, songs and venues
-  - **Guitar Hero II Xbox 360**: its songs, and HD venues, characters and guitars
 - **Custom songs in Clone Hero's format**: the GH3, World Tour, GH5, Warriors of Rock, GH Live and Rock Band setlists, and thousands of community charts. The folder can be **shared with Clone Hero PS4**, so there is one copy.
 - Everything GH Classic brings: quickplay mixing every song with every character, guitar and venue, profiles, saves, practice, song speedups, modern options (note speed, highway length, audio/video sync…)
 
@@ -119,7 +118,8 @@ The package holds **no game files**: everything is read from your disc image.
 | Guitar Hero II (PS2) | the base game, required |
 | Guitar Hero (PS2) | GH1's career and songs |
 | Guitar Hero Encore: Rocks the 80s (PS2) | the 80s career and songs |
-| Guitar Hero II (Xbox 360) | its songs; HD venues, characters and guitars |
+
+> **No Xbox 360 disc on the PS4.** GH Classic can also read GH2's Xbox 360 disc (HD venues, characters and guitars), but that HD look is too heavy for the PS4's GPU: 20 ms a frame against 3.5 ms in SD, about 40 frames per second in the custom songs' venues. Keep the PS2 look (`venues`, `characters` and `guitars` = `sd`, `lighting = last_gen` in `settings.ini`).
 
 **Custom songs** (Clone Hero's format: a folder a song with `notes.mid` or `notes.chart`, `song.ini` and audio as `.ogg`, `.opus`, `.mp3`, `.wav` or `.aiff`):
 
@@ -143,7 +143,7 @@ Songs are looked for at every start. A chart found more than once, or already on
 In menus: Cross selects, Circle goes back, **Triangle is yellow**.
 
 - **Pick the menus' game**: the theme switch screen dresses the menus as GH1, GH2 or the 80s.
-- **Pick the setlist**: in quickplay's song list, **hold yellow** (Triangle) to choose GH1, GH2, GH2X, 80s or "custom".
+- **Pick the setlist**: in quickplay's song list, **hold yellow** (Triangle) to choose GH1, GH2, 80s or "custom".
 - **In the custom setlist**: songs are grouped by folder, so by game. **SORT** orders them by artist, title, genre, length and more; **SECTION** jumps straight to a game.
 
 Settings, saves, `input.ini` and the `GHClassic.log` log are in `/data/GHClassic`. Options are in the game; `settings.ini` has a few more.
