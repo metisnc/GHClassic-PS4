@@ -7,11 +7,14 @@
 
 #ifdef __PS4__
 
+#include "host/ps4_trace.h"
+
 #include <pthread.h>
 #include <sched.h>
 
 #include <atomic>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 
 namespace
@@ -43,18 +46,32 @@ namespace
 // A thread started with no attributes (std::thread's, the game's own among
 // them, where every recompiled call nests) gets libkernel's small default
 // stack. pthread_create is wrapped (-Wl,--wrap=pthread_create, CMakeLists.txt)
-// to give those 8 MB, as Linux does; a thread that asks for a size keeps it.
+// to give those 1 MB, what Windows gives (macOS gives 512 KB, and the game
+// runs there). With 8 MB each a PS4 refused a thread before the game ran. A
+// thread that asks for a size keeps it. A refusal is named in boot.log.
 extern "C" int __real_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*run)(void *), void *arg);
 
 extern "C" int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*run)(void *), void *arg)
 {
+    static std::atomic<int> s_made{0};
+    int made;
     if (attr)
-        return __real_pthread_create(thread, attr, run, arg);
-    pthread_attr_t sized;
-    pthread_attr_init(&sized);
-    pthread_attr_setstacksize(&sized, 8u << 20);
-    const int made = __real_pthread_create(thread, &sized, run, arg);
-    pthread_attr_destroy(&sized);
+        made = __real_pthread_create(thread, attr, run, arg);
+    else
+    {
+        pthread_attr_t sized;
+        pthread_attr_init(&sized);
+        pthread_attr_setstacksize(&sized, 1u << 20);
+        made = __real_pthread_create(thread, &sized, run, arg);
+        pthread_attr_destroy(&sized);
+    }
+    char what[96];
+    std::snprintf(what, sizeof what, "error %d (0x%x), %s, after %d made", made, static_cast<unsigned>(made),
+                  attr ? "its own attributes" : "1 MB stack", s_made.load());
+    if (made != 0)
+        gh2::ps4::trace("pthread_create refused", what);
+    else
+        ++s_made;
     return made;
 }
 
@@ -119,6 +136,44 @@ extern "C" int __wrap_pthread_once(pthread_once_t *once, void (*run)())
     while (state->load(std::memory_order_acquire) != 2)
         sched_yield();
     return 0;
+}
+
+// sysconf is libkernel's, numbered as FreeBSD numbers its names, but called
+// with musl's numbers: _SC_NPROCESSORS_ONLN asked for _POSIX_VERSION
+// (200112) cores. Wrapped (-Wl,--wrap=sysconf) to number the names the code
+// asks for FreeBSD's way; any other is refused.
+extern "C" long __real_sysconf(int name);
+
+extern "C" long __wrap_sysconf(int name)
+{
+    // musl's number, FreeBSD's.
+    static const int kNames[][2] = {
+        {0, 1},    // _SC_ARG_MAX
+        {1, 2},    // _SC_CHILD_MAX
+        {2, 3},    // _SC_CLK_TCK
+        {3, 4},    // _SC_NGROUPS_MAX
+        {4, 5},    // _SC_OPEN_MAX
+        {30, 47},  // _SC_PAGESIZE
+        {60, 56},  // _SC_IOV_MAX
+        {69, 70},  // _SC_GETGR_R_SIZE_MAX
+        {70, 71},  // _SC_GETPW_R_SIZE_MAX
+        {75, 93},  // _SC_THREAD_STACK_MIN
+        {83, 57},  // _SC_NPROCESSORS_CONF
+        {84, 58},  // _SC_NPROCESSORS_ONLN
+        {85, 121}, // _SC_PHYS_PAGES
+        {180, 72}, // _SC_HOST_NAME_MAX
+    };
+    for (const auto &pair : kNames)
+        if (pair[0] == name)
+        {
+            const long value = __real_sysconf(pair[1]);
+            // A game gets six or seven of the PS4's eight cores.
+            if ((name == 83 || name == 84) && (value < 1 || value > 8))
+                return 6;
+            return value;
+        }
+    errno = EINVAL;
+    return -1;
 }
 
 // Sony's libc reads these to size its heap: extended, with no limit, as the
