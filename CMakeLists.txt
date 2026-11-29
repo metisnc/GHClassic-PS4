@@ -537,7 +537,7 @@ set(GHC_GAME_SOURCES
 # the window and renderer.
 if(GHC_PS4)
     list(REMOVE_ITEM GHC_GAME_SOURCES src/host/vulkan_frontend.cpp src/host/vma.cpp src/host/scene_renderer.cpp)
-    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_gl.cpp src/host/ps4_input.cpp src/host/ps4_support.cpp
+    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_video.cpp src/host/ps4_input.cpp src/host/ps4_support.cpp
         src/host/ps4_crash.cpp)
 endif()
 

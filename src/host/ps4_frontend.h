@@ -19,7 +19,7 @@ namespace gh2
 
     private:
         bool m_hidden = false;
-        bool m_gl = false; // Piglet's picture open (host/ps4_gl.h)
+        bool m_video = false; // sceVideoOut's picture open (host/ps4_video.h)
         uint64_t m_presented = 0;
         uint64_t m_frames = 0;
         uint64_t m_lastReportNs = 0;

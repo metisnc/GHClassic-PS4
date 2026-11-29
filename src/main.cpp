@@ -51,7 +51,6 @@
 #include "host/vulkan_frontend.h"
 #ifdef __PS4__
 #include "host/ps4_frontend.h"
-#include "host/ps4_gl.h"
 #endif
 #include "save/save.h"
 #include "dev/cheats.h"
@@ -130,9 +129,6 @@ int main(int argc, char *argv[])
 #ifdef __PS4__
     gh2::ps4::traceCrashes();
     gh2::ps4::spreadThreads();
-    // The picture before anything takes its memory: Piglet's display came
-    // back empty when it started after the runtime's 128 MB.
-    gh2::ps4_gl::open(1920u, 1080u);
     // Started from the home screen with no arguments: everything, the disc
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.
