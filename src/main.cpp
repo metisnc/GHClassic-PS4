@@ -48,6 +48,9 @@
 #include "host/song_log.h"
 #include "host/update.h"
 #include "host/vulkan_frontend.h"
+#ifdef __PS4__
+#include "host/ps4_frontend.h"
+#endif
 #include "save/save.h"
 #include "dev/cheats.h"
 #include "dev/scenario.h"
@@ -119,6 +122,12 @@ namespace
 
 int main(int argc, char *argv[])
 {
+#ifdef __PS4__
+    // Started from the home screen with no arguments: everything, the disc
+    // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
+    // client reaches. A --data after this still wins.
+    gh2::settings::useDataDir("/data/GHClassic");
+#endif
     // --data, taken out before anything reads the data directory, --bind
     // included, which is handed what is left.
     std::vector<char *> args(argv, argv + argc);
@@ -318,9 +327,16 @@ int main(int argc, char *argv[])
 
     PS2Runtime runtime;
     runtime.setHostOptions(hostOptions);
+#ifdef __PS4__
+    (void)renderSize;
+    runtime.setHostFrontend(std::make_unique<gh2::Ps4Frontend>());
+    if (!runtime.initialize("Guitar Hero Classic"))
+        return fail(hostOptions, "GH Classic could not start its PS4 frontend.");
+#else
     runtime.setHostFrontend(std::make_unique<gh2::VulkanFrontend>(renderSize));
     if (!runtime.initialize("Guitar Hero Classic"))
         return fail(hostOptions, "GH Classic could not open its window. It needs a GPU with Vulkan.");
+#endif
 
     // The disc serves cdrom0: in place of the ELF's directory.
     PS2Runtime::IoPaths discPaths = PS2Runtime::getIoPaths();
@@ -330,8 +346,13 @@ int main(int argc, char *argv[])
         return fail(hostOptions, "could not open " + discPath.string());
 
     // loadELF takes a file, so the executable goes through a temporary one.
+#ifdef __PS4__
+    // The PS4 has no temporary directory to write to; the data one is.
+    const std::filesystem::path elfPath = gh2::settings::userDataPath("boot.elf");
+#else
     const std::filesystem::path elfPath =
         std::filesystem::temp_directory_path() / ("GHClassic-" + std::to_string(std::random_device()()) + ".elf");
+#endif
     {
         std::ofstream out(elfPath, std::ios::binary);
         out.write(reinterpret_cast<const char *>(elf.data()), static_cast<std::streamsize>(elf.size()));

@@ -30,6 +30,13 @@ namespace gh2::custom
         return out;
     }
 
+#ifdef __PS4__
+    // The PS4's paths are UTF-8 bytes already, and its libc++ (11) has no
+    // char8_t paths.
+    inline std::string utf8(const std::filesystem::path &path) { return path.string(); }
+
+    inline std::filesystem::path fromUtf8(const std::string &s) { return std::filesystem::path(s); }
+#else
     inline std::string utf8(const std::filesystem::path &path)
     {
         const std::u8string s = path.u8string();
@@ -40,6 +47,7 @@ namespace gh2::custom
     {
         return std::filesystem::path(std::u8string(s.begin(), s.end()));
     }
+#endif
 
     // Clone Hero's rich text (<color=#f00>, <b>) taken out.
     std::string untagged(const std::string &text);

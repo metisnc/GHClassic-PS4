@@ -27,7 +27,9 @@
 #include <psapi.h>
 #else
 #include <csignal>
+#ifndef __PS4__ // the PS4's libc has no backtrace()
 #include <execinfo.h>
+#endif
 #include <sys/utsname.h>
 #include <unistd.h>
 #endif
@@ -236,8 +238,10 @@ namespace gh2::log
             char what[64];
             std::snprintf(what, sizeof what, "signal %d (%s)", signal, strsignal(signal));
             crashLine(what);
+#ifndef __PS4__
             void *frames[48];
             backtrace_symbols_fd(frames, backtrace(frames, 48), STDERR_FILENO);
+#endif
             std::signal(signal, SIG_DFL);
             std::raise(signal);
         }

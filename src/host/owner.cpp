@@ -33,6 +33,10 @@ namespace gh2
         // given: the controllers are the machine's.
         std::filesystem::path ownerPath()
         {
+#ifdef __PS4__
+            // No temporary directory there, and one game at a time anyway.
+            return "/data/GHClassic/GHClassic.controllers";
+#endif
             std::error_code error;
             const std::filesystem::path temp = std::filesystem::temp_directory_path(error);
             return (error ? std::filesystem::path(".") : temp) / "GHClassic.controllers";

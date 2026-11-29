@@ -1,0 +1,75 @@
+#include "host/ps4_frontend.h"
+
+#include "host/audio.h"
+#include "host/input.h"
+#include "host/vulkan_frontend.h"
+#include "render/frame.h"
+
+#include <SDL3/SDL.h>
+
+#include <chrono>
+#include <iostream>
+#include <string>
+
+namespace gh2
+{
+    // Nothing is drawn, so no shot is ever taken.
+    void requestShot(const std::string &) {}
+    bool shotPending() { return false; }
+
+    bool Ps4Frontend::initialize(PS2Runtime &runtime, const char *)
+    {
+        const PS2Runtime::HostOptions &options = runtime.hostOptions();
+        m_hidden = options.hidden;
+        if (!SDL_Init(SDL_INIT_VIDEO))
+        {
+            std::cerr << "[ps4] SDL_Init: " << SDL_GetError() << std::endl;
+            return false;
+        }
+        std::cerr << "[ps4] no picture yet: frames are counted, not drawn" << std::endl;
+        if (!m_hidden)
+            openInput();
+        openAudio(options.mute);
+        m_lastReportNs = SDL_GetTicksNS();
+        return true;
+    }
+
+    bool Ps4Frontend::frame(PS2Runtime &)
+    {
+        SDL_Event event;
+        bool devicesChanged = false;
+        while (SDL_PollEvent(&event))
+        {
+            if (event.type == SDL_EVENT_QUIT)
+                return false;
+            if (event.type == SDL_EVENT_JOYSTICK_ADDED || event.type == SDL_EVENT_JOYSTICK_REMOVED)
+                devicesChanged = true;
+        }
+        if (!m_hidden)
+            pollInput(devicesChanged);
+
+        // The newest frame the game made, waiting up to two of its frames
+        // for one, so the game sets the pace as it does with a window.
+        static Frame shown;
+        if (frames().latest(shown, std::chrono::microseconds(33333)))
+            ++m_frames;
+
+        // Once a second, how many frames the game made: the sign it runs.
+        const uint64_t now = SDL_GetTicksNS();
+        if (now - m_lastReportNs >= 1000000000u)
+        {
+            std::cerr << "[ps4] " << (m_frames - m_lastReportFrames) << " frames/s, " << m_frames << " in all, "
+                      << shown.draws.size() << " draws in the last" << std::endl;
+            m_lastReportNs = now;
+            m_lastReportFrames = m_frames;
+        }
+        return true;
+    }
+
+    void Ps4Frontend::shutdown(PS2Runtime &)
+    {
+        closeAudio();
+        closeInput();
+        SDL_Quit();
+    }
+}

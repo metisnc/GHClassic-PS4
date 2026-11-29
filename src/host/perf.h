@@ -4,7 +4,7 @@
 // picture's top left corner, and for --profiler's summary as the game
 // closes.
 
-#include "host/scene_renderer.h"
+#include "host/scene_stats.h"
 
 #include <chrono>
 #include <cstdint>

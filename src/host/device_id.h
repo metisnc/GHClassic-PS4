@@ -4,6 +4,7 @@
 
 #include <compare>
 #include <string>
+#include <tuple>
 
 namespace gh2::input
 {
@@ -32,7 +33,16 @@ namespace gh2::input
         {
             return backend == kSdl && other.backend == kSdl && model == other.model;
         }
+#ifdef __PS4__
+        // The PS4's libc++ (11) has no <=> for std::string to default from.
+        bool operator==(const DeviceId &) const = default;
+        bool operator<(const DeviceId &other) const
+        {
+            return std::tie(backend, model, port) < std::tie(other.backend, other.model, other.port);
+        }
+#else
         auto operator<=>(const DeviceId &) const = default;
+#endif
 
         // As input.ini's [seats] keeps it: "<GUID> <path>", keyboard, or
         // script <name>.

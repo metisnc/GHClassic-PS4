@@ -60,6 +60,11 @@ set(MINIZ_DEFLATE_APIS ON CACHE BOOL "" FORCE)
 add_subdirectory(lib/libchdr EXCLUDE_FROM_ALL)
 target_include_directories(miniz INTERFACE lib/libchdr/deps/miniz-3.1.2)
 
+# The PS4's SDL3 and raylib's settings, which the runtime's raylib needs first.
+if(GHC_PS4)
+    include(cmake/ps4.cmake)
+endif()
+
 # EXCLUDE_FROM_ALL keeps upstream's own ps2EntryRunner out of the default
 # build, leaving GHClassic and what it links.
 add_subdirectory(lib/PS2Recomp EXCLUDE_FROM_ALL)
@@ -79,6 +84,8 @@ set(PS2X_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/PS2Recomp/ps2xRuntime")
 # and nothing comes from the system. Vulkan is never linked: SDL loads the
 # driver's loader (MoltenVK on macOS) and volk resolves the calls from it.
 include(FetchContent)
+# The PS4 has its SDL3 from cmake/ps4.cmake, and no Vulkan.
+if(NOT GHC_PS4)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -125,6 +132,7 @@ if(APPLE)
         URL https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
         URL_HASH SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e)
     FetchContent_MakeAvailable(MoltenVK)
+endif()
 endif()
 
 # MPEG-2 video for the movies: libmpeg2 (GPL-2.0-or-later), its portable C
@@ -525,6 +533,12 @@ set(GHC_GAME_SOURCES
     src/render/vector_fonts.cpp
     src/render/outline.cpp
 )
+# The PS4 has no Vulkan: its frontend (host/ps4_frontend.cpp) stands in for
+# the window and renderer.
+if(GHC_PS4)
+    list(REMOVE_ITEM GHC_GAME_SOURCES src/host/vulkan_frontend.cpp src/host/vma.cpp src/host/scene_renderer.cpp)
+    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_support.cpp)
+endif()
 
 add_executable(GHClassic
     ${GHC_GENERATED_SOURCES}
@@ -532,7 +546,8 @@ add_executable(GHClassic
 )
 
 # Shaders compile to SPIR-V headers, each a uint32_t array named after it
-# (mesh.vert -> kMeshVert in mesh_vert.h).
+# (mesh.vert -> kMeshVert in mesh_vert.h). Not on the PS4, which has no Vulkan.
+if(NOT GHC_PS4)
 set(GHC_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${GHC_SHADER_DIR}")
 set(GHC_SHADER_HEADERS)
@@ -566,6 +581,7 @@ list(APPEND GHC_SHADER_HEADERS "${GHC_SHADER_DIR}/post_ms_frag.h")
 add_custom_target(GHClassic_shaders DEPENDS ${GHC_SHADER_HEADERS})
 add_dependencies(GHClassic GHClassic_shaders)
 target_include_directories(GHClassic PRIVATE "${GHC_SHADER_DIR}")
+endif()
 
 # The port's own game scripts, compiled in as strings (dta.h); editing one
 # reconfigures.
@@ -790,17 +806,23 @@ target_link_libraries(GHClassic PRIVATE
     miniz
     ps2_runtime
     SDL3::SDL3
-    volk::volk
-    vk-bootstrap::vk-bootstrap
-    GPUOpen::VulkanMemoryAllocator
     mpeg2
     vorbisfile
     opusfile
     signalsmith-stretch
     miniz # libchdr's, for save.bin
 )
-# Calls go through volk's pointers, never a linked loader.
-target_compile_definitions(GHClassic PRIVATE VK_NO_PROTOTYPES)
+if(GHC_PS4)
+    target_link_libraries(GHClassic PRIVATE ${GHC_PS4_LIBS})
+    ghc_ps4_eboot(GHClassic)
+else()
+    target_link_libraries(GHClassic PRIVATE
+        volk::volk
+        vk-bootstrap::vk-bootstrap
+        GPUOpen::VulkanMemoryAllocator)
+    # Calls go through volk's pointers, never a linked loader.
+    target_compile_definitions(GHClassic PRIVATE VK_NO_PROTOTYPES)
+endif()
 
 # The game runs the executable off the player's disc, which must be the one
 # the generated code came from (disc/disc.cpp).
