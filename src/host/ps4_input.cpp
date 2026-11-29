@@ -4,8 +4,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <orbis/Pad.h>
-#include <orbis/UserService.h>
 #include <orbis/_types/libusb.h>
 #include <orbis/libkernel.h>
 
@@ -400,10 +398,6 @@ namespace gh2::ps4_input
             return s_config.tiltDirection > 0 ? d > t : s_config.tiltDirection < 0 ? -d > t : (d > t || -d > t);
         }
 
-        // ---------------------------------------------------------------- the DualShock 4
-
-        int s_pad = -1;
-
         // ---------------------------------------------------------------- virtual gamepads
 
         struct Virtual
@@ -411,7 +405,7 @@ namespace gh2::ps4_input
             SDL_JoystickID id = 0;
             SDL_Joystick *joystick = nullptr;
         };
-        Virtual s_guitar, s_dualshock;
+        Virtual s_guitar;
         uint32_t s_strumsSeen = 0;
         bool s_started = false;
 
@@ -518,52 +512,6 @@ namespace gh2::ps4_input
             return false;
         }
 
-        int stickAxis(uint8_t value) { return (static_cast<int>(value) - 128) * 256; }
-
-        // The DualShock 4 as SDL lays one out. Its touchpad's click is Back,
-        // Select in GH2's joypad layout (star power): the Share button is the
-        // PS4's own.
-        bool updateDualShock()
-        {
-            if (s_pad < 0)
-                return false;
-            OrbisPadData data;
-            std::memset(&data, 0, sizeof data);
-            const bool connected = scePadReadState(s_pad, &data) == 0 && data.connected;
-            if (connected != (s_dualshock.joystick != nullptr))
-            {
-                if (connected)
-                    attach(s_dualshock, 0x054c, 0x09cc, "DualShock 4");
-                else
-                    detach(s_dualshock);
-                return true;
-            }
-            if (!s_dualshock.joystick)
-                return false;
-            const uint32_t b = data.buttons;
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_SOUTH, b & ORBIS_PAD_BUTTON_CROSS);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_EAST, b & ORBIS_PAD_BUTTON_CIRCLE);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_WEST, b & ORBIS_PAD_BUTTON_SQUARE);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_NORTH, b & ORBIS_PAD_BUTTON_TRIANGLE);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, b & ORBIS_PAD_BUTTON_L1);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, b & ORBIS_PAD_BUTTON_R1);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_LEFT_STICK, b & ORBIS_PAD_BUTTON_L3);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_RIGHT_STICK, b & ORBIS_PAD_BUTTON_R3);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_START, b & ORBIS_PAD_BUTTON_OPTIONS);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_BACK, b & ORBIS_PAD_BUTTON_TOUCH_PAD);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_DPAD_UP, b & ORBIS_PAD_BUTTON_UP);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_DPAD_DOWN, b & ORBIS_PAD_BUTTON_DOWN);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_DPAD_LEFT, b & ORBIS_PAD_BUTTON_LEFT);
-            press(s_dualshock, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, b & ORBIS_PAD_BUTTON_RIGHT);
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_LEFTX, stickAxis(data.leftStick.x));
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_LEFTY, stickAxis(data.leftStick.y));
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_RIGHTX, stickAxis(data.rightStick.x));
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_RIGHTY, stickAxis(data.rightStick.y));
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, data.analogButtons.l2 * 32767 / 255);
-            axis(s_dualshock, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, data.analogButtons.r2 * 32767 / 255);
-            return false;
-        }
-
         pthread_t s_thread;
         bool s_threadStarted = false;
     }
@@ -576,23 +524,13 @@ namespace gh2::ps4_input
         loadConfig();
         s_stop = false;
         s_threadStarted = pthread_create(&s_thread, nullptr, guitarThread, nullptr) == 0;
-
-        // Already initialised by the system for some apps, which is fine.
-        sceUserServiceInitialize(nullptr);
-        int32_t user = -1;
-        if (scePadInit() == 0 && sceUserServiceGetInitialUser(&user) == 0)
-            s_pad = scePadOpen(user, 0, 0, nullptr);
-        if (s_pad < 0)
-            std::cerr << "[ps4] DualShock 4: scePadOpen " << s_pad << std::endl;
     }
 
     bool update()
     {
         if (!s_started || !SDL_WasInit(SDL_INIT_JOYSTICK))
             return false;
-        const bool guitar = updateGuitar();
-        const bool dualshock = updateDualShock();
-        return guitar || dualshock;
+        return updateGuitar();
     }
 
     void stop()
@@ -603,7 +541,6 @@ namespace gh2::ps4_input
         if (s_threadStarted)
             pthread_join(s_thread, nullptr);
         detach(s_guitar);
-        detach(s_dualshock);
         s_started = false;
     }
 }

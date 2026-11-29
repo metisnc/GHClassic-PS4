@@ -49,9 +49,6 @@
 #include "host/ps4_trace.h"
 #include "host/update.h"
 #include "host/vulkan_frontend.h"
-#ifdef __PS4__
-#include "host/ps4_frontend.h"
-#endif
 #include "save/save.h"
 #include "dev/cheats.h"
 #include "dev/scenario.h"
@@ -127,8 +124,6 @@ int main(int argc, char *argv[])
 {
     GHC_PS4_TRACE("main");
 #ifdef __PS4__
-    gh2::ps4::traceCrashes();
-    gh2::ps4::spreadThreads();
     // Started from the home screen with no arguments: everything, the disc
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.
@@ -303,9 +298,6 @@ int main(int argc, char *argv[])
     }
     if (verbose)
         gh2::log::setVerbose();
-#ifdef __PS4__
-    gh2::ps4::traceCrashAddresses();
-#endif
     GHC_PS4_TRACE("log open");
     gh2::log::system();
     std::cerr << "[settings] " << gh2::settings::describe() << std::endl;
@@ -346,17 +338,10 @@ int main(int argc, char *argv[])
     PS2Runtime &runtime = *runtimeOwner;
     GHC_PS4_TRACE("runtime made");
     runtime.setHostOptions(hostOptions);
-#ifdef __PS4__
-    (void)renderSize;
-    runtime.setHostFrontend(std::make_unique<gh2::Ps4Frontend>());
+    runtime.setHostFrontend(std::make_unique<gh2::VulkanFrontend>(renderSize));
     GHC_PS4_TRACE("initializing the runtime");
     if (!runtime.initialize("Guitar Hero Classic"))
-        return fail(hostOptions, "GH Classic could not start its PS4 frontend.");
-#else
-    runtime.setHostFrontend(std::make_unique<gh2::VulkanFrontend>(renderSize));
-    if (!runtime.initialize("Guitar Hero Classic"))
         return fail(hostOptions, "GH Classic could not open its window. It needs a GPU with Vulkan.");
-#endif
 
     GHC_PS4_TRACE("frontend up");
     // The disc serves cdrom0: in place of the ELF's directory.

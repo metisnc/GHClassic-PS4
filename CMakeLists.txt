@@ -84,8 +84,6 @@ set(PS2X_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/PS2Recomp/ps2xRuntime")
 # and nothing comes from the system. Vulkan is never linked: SDL loads the
 # driver's loader (MoltenVK on macOS) and volk resolves the calls from it.
 include(FetchContent)
-# The PS4 has its SDL3 from cmake/ps4.cmake, and no Vulkan.
-if(NOT GHC_PS4)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -94,12 +92,15 @@ set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
 set(ENABLE_HLSL OFF CACHE BOOL "" FORCE)
 set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
 set(GLSLANG_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-# SYSTEM: their headers' warnings are not ours to fix.
+# SYSTEM: their headers' warnings are not ours to fix. The PS4's SDL3 is
+# cmake/ps4.cmake's, patched for it.
+if(NOT GHC_PS4)
 FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.4.18
     GIT_SHALLOW TRUE
     SYSTEM)
+endif()
 FetchContent_Declare(VulkanHeaders
     GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
     GIT_TAG v1.4.357
@@ -125,14 +126,18 @@ FetchContent_Declare(glslang
     SYSTEM)
 # Headers first: vk-bootstrap and volk take Vulkan::Headers when it exists.
 FetchContent_MakeAvailable(VulkanHeaders)
-FetchContent_MakeAvailable(SDL3 volk vk-bootstrap VulkanMemoryAllocator glslang)
+FetchContent_MakeAvailable(volk vk-bootstrap VulkanMemoryAllocator)
+# glslang compiles the shaders on the build machine; a PS4 build takes the PC
+# build's compiled shaders instead (GHC_PS4_SHADER_DIR, below).
+if(NOT GHC_PS4)
+    FetchContent_MakeAvailable(SDL3 glslang)
+endif()
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 if(APPLE)
     FetchContent_Declare(MoltenVK
         URL https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
         URL_HASH SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e)
     FetchContent_MakeAvailable(MoltenVK)
-endif()
 endif()
 
 # MPEG-2 video for the movies: libmpeg2 (GPL-2.0-or-later), its portable C
@@ -533,12 +538,11 @@ set(GHC_GAME_SOURCES
     src/render/vector_fonts.cpp
     src/render/outline.cpp
 )
-# The PS4 has no Vulkan: its frontend (host/ps4_frontend.cpp) stands in for
-# the window and renderer.
+# The PS4's PS3 guitar dongle (empty elsewhere), and on the PS4 the hook SDL
+# takes RADV from (cmake/ps4.cmake).
+list(APPEND GHC_GAME_SOURCES src/host/ps4_input.cpp)
 if(GHC_PS4)
-    list(REMOVE_ITEM GHC_GAME_SOURCES src/host/vulkan_frontend.cpp src/host/vma.cpp src/host/scene_renderer.cpp)
-    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_video.cpp src/host/ps4_input.cpp src/host/ps4_support.cpp
-        src/host/ps4_crash.cpp)
+    list(APPEND GHC_GAME_SOURCES src/host/ps4_platform.cpp)
 endif()
 
 add_executable(GHClassic
@@ -547,8 +551,16 @@ add_executable(GHClassic
 )
 
 # Shaders compile to SPIR-V headers, each a uint32_t array named after it
-# (mesh.vert -> kMeshVert in mesh_vert.h). Not on the PS4, which has no Vulkan.
-if(NOT GHC_PS4)
+# (mesh.vert -> kMeshVert in mesh_vert.h). A PS4 build, whose glslang would be
+# built for the PS4, takes the PC build's (tools/ghc.py build) as they are.
+if(GHC_PS4)
+set(GHC_PS4_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/game/shaders" CACHE PATH
+    "The PC build's compiled shader headers, which the PS4 build takes")
+if(NOT EXISTS "${GHC_PS4_SHADER_DIR}/mesh_vert.h")
+    message(FATAL_ERROR "No compiled shaders in ${GHC_PS4_SHADER_DIR}; build the PC version first")
+endif()
+target_include_directories(GHClassic PRIVATE "${GHC_PS4_SHADER_DIR}")
+else()
 set(GHC_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${GHC_SHADER_DIR}")
 set(GHC_SHADER_HEADERS)
@@ -813,22 +825,16 @@ target_link_libraries(GHClassic PRIVATE
     signalsmith-stretch
     miniz # libchdr's, for save.bin
 )
+target_link_libraries(GHClassic PRIVATE
+    volk::volk
+    vk-bootstrap::vk-bootstrap
+    GPUOpen::VulkanMemoryAllocator)
+# Calls go through volk's pointers, never a linked loader.
+target_compile_definitions(GHClassic PRIVATE VK_NO_PROTOTYPES)
+# The PS4: RADV, ps4-kit's runtime and the eboot (cmake/ps4.cmake).
 if(GHC_PS4)
-    target_link_libraries(GHClassic PRIVATE ${GHC_PS4_LIBS})
-    # Threads made with no attributes get 8 MB of stack, and the pthread calls
-    # whose types musl and libkernel size apart are bridged (host/ps4_support.cpp).
-    target_link_options(GHClassic PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=pthread_mutexattr_init
-        -Wl,--wrap=pthread_mutexattr_settype -Wl,--wrap=pthread_mutexattr_destroy -Wl,--wrap=pthread_mutex_init
-        -Wl,--wrap=pthread_once -Wl,--wrap=sysconf -Wl,--wrap=malloc
-        -Wl,--wrap=mmap -Wl,--wrap=munmap -Wl,--wrap=clock_gettime)
-    ghc_ps4_eboot(GHClassic)
-else()
-    target_link_libraries(GHClassic PRIVATE
-        volk::volk
-        vk-bootstrap::vk-bootstrap
-        GPUOpen::VulkanMemoryAllocator)
-    # Calls go through volk's pointers, never a linked loader.
-    target_compile_definitions(GHClassic PRIVATE VK_NO_PROTOTYPES)
+    FetchContent_GetProperties(VulkanHeaders)
+    ghc_ps4_app(GHClassic "${vulkanheaders_SOURCE_DIR}")
 endif()
 
 # The game runs the executable off the player's disc, which must be the one

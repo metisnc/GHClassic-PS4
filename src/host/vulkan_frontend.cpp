@@ -8,6 +8,7 @@
 #include "host/input.h"
 #include "host/perf.h"
 #include "host/record.h"
+#include "host/ps4_input.h"
 #include "host/scene_renderer.h"
 #include "host/song_log.h"
 #include "movie/screen.h"
@@ -898,7 +899,11 @@ namespace gh2
             return false;
         // A hidden run is scripted; the player's controller stays out of it.
         if (!s.hidden)
+        {
             openInput();
+            // The PS3 guitar's dongle, which the PS4 leaves to the game.
+            ps4_input::start();
+        }
         openAudio(options.mute);
         s.nextHiddenFrame = ps2x::host_clock::now();
         s.applyFrameRate(runtime);
@@ -926,7 +931,9 @@ namespace gh2
         if (stepped && !settle(runtime, waitsFor))
             return true;
         SDL_Event event;
-        bool devicesChanged = false;
+        // The PS4's guitar onto its virtual gamepad, which the pump below
+        // hands to SDL (a no-op elsewhere).
+        bool devicesChanged = !s.hidden && ps4_input::update();
         while (SDL_PollEvent(&event))
         {
             if (timed && ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) ||
@@ -1282,6 +1289,7 @@ namespace gh2
         if (s.instance.instance != VK_NULL_HANDLE)
             vkb::destroy_instance(s.instance);
         closeAudio();
+        ps4_input::stop();
         closeInput();
         if (s.window)
             SDL_DestroyWindow(s.window);
