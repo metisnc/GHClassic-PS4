@@ -53,6 +53,34 @@ namespace gh2::ps4_gl
             return handle;
         }
 
+        // The system's precompiled shaders (libScePrecompiledShaders), listed
+        // by name in the log: what can be drawn with no compiler.
+        struct ShaderBlob
+        {
+            char *name;
+            unsigned char hash[16];
+            uint64_t length;
+            unsigned char *code;
+        };
+
+        void listPrecompiledShaders()
+        {
+            const int handle = loadModule("libScePrecompiledShaders.sprx");
+            ShaderBlob *entries = nullptr;
+            if (handle < 0 ||
+                sceKernelDlsym(handle, "scePrecompiledShaderEntries", reinterpret_cast<void **>(&entries)) != 0 ||
+                !entries)
+            {
+                say("no table of precompiled shaders");
+                return;
+            }
+            int count = 0;
+            for (ShaderBlob *entry = entries; entry->name && count < 400; ++entry, ++count)
+                std::cerr << "[gl] precompiled shader " << entry->name << " (" << entry->length << " bytes)"
+                          << std::endl;
+            say("precompiled shaders listed", std::to_string(count).c_str());
+        }
+
         GLuint compile(GLenum kind, const char *source)
         {
             const GLuint shader = glCreateShader(kind);
@@ -115,17 +143,21 @@ namespace gh2::ps4_gl
         s_height = height;
         if (loadModule("libScePigletv2VSH.sprx") < 0)
             return false;
-        // Piglet's GLSL compiler: without it, only precompiled PSSL shaders.
+        // Piglet's GLSL compiler, which a retail system may not have (13.52
+        // has none): without it, only the system's precompiled shaders.
         const bool compiler = loadModule("libSceShaccVSH.sprx") >= 0;
+        listPrecompiledShaders();
 
         OrbisPglConfig config;
         std::memset(&config, 0, sizeof config);
         config.size = sizeof config;
         config.flags = ORBIS_PGL_FLAGS_USE_COMPOSITE_EXT | ORBIS_PGL_FLAGS_USE_FLEXIBLE_MEMORY | 0x60;
         config.processOrder = 1;
-        config.systemSharedMemorySize = 250u * 1024u * 1024u;
-        config.videoSharedMemorySize = 512u * 1024u * 1024u;
-        config.maxMappedFlexibleMemory = 170u * 1024u * 1024u;
+        // Far below OpenOrbis' sample's 250 + 170 MB of flexible memory,
+        // which the game, with under 300 MB of it free, cannot give.
+        config.systemSharedMemorySize = 32u * 1024u * 1024u;
+        config.videoSharedMemorySize = 256u * 1024u * 1024u;
+        config.maxMappedFlexibleMemory = 64u * 1024u * 1024u;
         config.drawCommandBufferSize = 1u * 1024u * 1024u;
         config.lcueResourceBufferSize = 1u * 1024u * 1024u;
         config.dbgPosCmd_0x40 = width;
@@ -137,9 +169,15 @@ namespace gh2::ps4_gl
             return false;
         }
 
+        say("Piglet configured", (std::to_string(ps4::flexibleMemoryFree() >> 20) + " MB of flexible memory free").c_str());
         s_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        if (s_display == EGL_NO_DISPLAY)
+        {
+            sayHex("eglGetDisplay gave none", static_cast<uint32_t>(eglGetError()));
+            return false;
+        }
         EGLint major = 0, minor = 0;
-        if (s_display == EGL_NO_DISPLAY || !eglInitialize(s_display, &major, &minor))
+        if (!eglInitialize(s_display, &major, &minor))
         {
             sayHex("eglInitialize failed", static_cast<uint32_t>(eglGetError()));
             return false;
