@@ -72,6 +72,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -301,6 +302,9 @@ int main(int argc, char *argv[])
     }
     if (verbose)
         gh2::log::setVerbose();
+#ifdef __PS4__
+    gh2::ps4::traceCrashAddresses();
+#endif
     GHC_PS4_TRACE("log open");
     gh2::log::system();
     std::cerr << "[settings] " << gh2::settings::describe() << std::endl;
@@ -334,6 +338,19 @@ int main(int argc, char *argv[])
         return fail(hostOptions, gh2::disc::missing());
     }
 
+#ifdef __PS4__
+    // The PS2's 128 MB, as the runtime is about to take it: whether the
+    // PS4's malloc gives that much, and whether it can be written.
+    if (void *probe = std::malloc(128u << 20))
+    {
+        GHC_PS4_TRACE("128 MB malloc ok");
+        std::memset(probe, 0, 128u << 20);
+        GHC_PS4_TRACE("128 MB written");
+        std::free(probe);
+    }
+    else
+        GHC_PS4_TRACE("128 MB malloc failed");
+#endif
     GHC_PS4_TRACE("starting the runtime");
     // On the heap: half a megabyte, more than a PS4 app's main thread has
     // stack for.

@@ -8,6 +8,10 @@
 #ifdef __PS4__
 
 #include <pthread.h>
+#include <sched.h>
+
+#include <atomic>
+#include <cerrno>
 #include <cstdlib>
 
 namespace
@@ -52,6 +56,69 @@ extern "C" int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *at
     const int made = __real_pthread_create(thread, &sized, run, arg);
     pthread_attr_destroy(&sized);
     return made;
+}
+
+// The headers are musl's, the pthreads libkernel's, which is FreeBSD's: a
+// mutex attribute is 4 bytes to musl and an 8-byte pointer to libkernel, a
+// once flag 4 bytes and 16. libkernel's pthread_mutexattr_init writing its
+// pointer into musl's 4 bytes overwrote what sat next to it, and the first
+// start on a PS4 crashed on that pointer half overwritten. So these are
+// wrapped (-Wl,--wrap=..., CMakeLists.txt): musl's 4 bytes keep the mutex's
+// type, and libkernel's own attribute is made where the mutex is; a once
+// flag runs on musl's 4 bytes alone.
+namespace
+{
+    // A musl attribute this made, so one never initialised reads as default.
+    constexpr unsigned kMadeAttr = 0x80000000u;
+}
+
+extern "C" int __real_pthread_mutexattr_init(void **attr);
+extern "C" int __real_pthread_mutexattr_settype(void **attr, int type);
+extern "C" int __real_pthread_mutexattr_destroy(void **attr);
+extern "C" int __real_pthread_mutex_init(pthread_mutex_t *mutex, void **attr);
+
+extern "C" int __wrap_pthread_mutexattr_init(pthread_mutexattr_t *attr)
+{
+    attr->__attr = kMadeAttr | PTHREAD_MUTEX_DEFAULT;
+    return 0;
+}
+
+extern "C" int __wrap_pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type)
+{
+    if (type < PTHREAD_MUTEX_ERRORCHECK || type > PTHREAD_MUTEX_NORMAL)
+        return EINVAL;
+    attr->__attr = kMadeAttr | static_cast<unsigned>(type);
+    return 0;
+}
+
+extern "C" int __wrap_pthread_mutexattr_destroy(pthread_mutexattr_t *) { return 0; }
+
+extern "C" int __wrap_pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
+{
+    if (!attr || !(attr->__attr & kMadeAttr))
+        return __real_pthread_mutex_init(mutex, nullptr);
+    void *real = nullptr;
+    __real_pthread_mutexattr_init(&real);
+    __real_pthread_mutexattr_settype(&real, static_cast<int>(attr->__attr & 0xffu));
+    const int made = __real_pthread_mutex_init(mutex, &real);
+    __real_pthread_mutexattr_destroy(&real);
+    return made;
+}
+
+extern "C" int __wrap_pthread_once(pthread_once_t *once, void (*run)())
+{
+    // 0 not run, 1 running, 2 done.
+    auto *state = reinterpret_cast<std::atomic<int> *>(once);
+    int expected = 0;
+    if (state->compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+    {
+        run();
+        state->store(2, std::memory_order_release);
+        return 0;
+    }
+    while (state->load(std::memory_order_acquire) != 2)
+        sched_yield();
+    return 0;
 }
 
 // Sony's libc reads these to size its heap: extended, with no limit, as the

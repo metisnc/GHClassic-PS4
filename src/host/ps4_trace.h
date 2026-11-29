@@ -25,17 +25,15 @@ namespace gh2::ps4
         }
     }
 
+    // A crash's address and the code around it (host/ps4_crash.cpp). Again
+    // after GHClassic.log opens, whose own handlers would replace it.
+    void traceCrashAddresses();
+
     // A crash, and an exception nothing caught, named in boot.log before the
-    // game goes: until GHClassic.log's own handlers take over, and after.
+    // game goes.
     inline void traceCrashes()
     {
-        for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT})
-            std::signal(signal, [](int signal) {
-                char what[32];
-                std::snprintf(what, sizeof what, "%d", signal);
-                trace("crashed on signal", what);
-                _exit(128 + signal);
-            });
+        traceCrashAddresses();
         std::set_terminate([] {
             const char *what = "not a std::exception";
             if (std::exception_ptr caught = std::current_exception())

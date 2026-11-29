@@ -537,7 +537,8 @@ set(GHC_GAME_SOURCES
 # the window and renderer.
 if(GHC_PS4)
     list(REMOVE_ITEM GHC_GAME_SOURCES src/host/vulkan_frontend.cpp src/host/vma.cpp src/host/scene_renderer.cpp)
-    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_input.cpp src/host/ps4_support.cpp)
+    list(APPEND GHC_GAME_SOURCES src/host/ps4_frontend.cpp src/host/ps4_input.cpp src/host/ps4_support.cpp
+        src/host/ps4_crash.cpp)
 endif()
 
 add_executable(GHClassic
@@ -814,8 +815,11 @@ target_link_libraries(GHClassic PRIVATE
 )
 if(GHC_PS4)
     target_link_libraries(GHClassic PRIVATE ${GHC_PS4_LIBS})
-    # Threads made with no attributes get 8 MB of stack (host/ps4_support.cpp).
-    target_link_options(GHClassic PRIVATE -Wl,--wrap=pthread_create)
+    # Threads made with no attributes get 8 MB of stack, and the pthread calls
+    # whose types musl and libkernel size apart are bridged (host/ps4_support.cpp).
+    target_link_options(GHClassic PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=pthread_mutexattr_init
+        -Wl,--wrap=pthread_mutexattr_settype -Wl,--wrap=pthread_mutexattr_destroy -Wl,--wrap=pthread_mutex_init
+        -Wl,--wrap=pthread_once)
     ghc_ps4_eboot(GHClassic)
 else()
     target_link_libraries(GHClassic PRIVATE
