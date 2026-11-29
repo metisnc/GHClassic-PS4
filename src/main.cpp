@@ -51,6 +51,7 @@
 #include "host/vulkan_frontend.h"
 #ifdef __PS4__
 #include "host/ps4_frontend.h"
+#include "host/ps4_gl.h"
 #endif
 #include "save/save.h"
 #include "dev/cheats.h"
@@ -129,6 +130,9 @@ int main(int argc, char *argv[])
 #ifdef __PS4__
     gh2::ps4::traceCrashes();
     gh2::ps4::spreadThreads();
+    // The picture before anything takes its memory: Piglet's display came
+    // back empty when it started after the runtime's 128 MB.
+    gh2::ps4_gl::open(1920u, 1080u);
     // Started from the home screen with no arguments: everything, the disc
     // folder (PUT_DISC_HERE) included, lives in /data/GHClassic, which an FTP
     // client reaches. A --data after this still wins.
@@ -339,19 +343,6 @@ int main(int argc, char *argv[])
         return fail(hostOptions, gh2::disc::missing());
     }
 
-#ifdef __PS4__
-    // The PS2's 128 MB, as the runtime is about to take it: whether the
-    // PS4's malloc gives that much, and whether it can be written.
-    if (void *probe = std::malloc(128u << 20))
-    {
-        GHC_PS4_TRACE("128 MB malloc ok");
-        std::memset(probe, 0, 128u << 20);
-        GHC_PS4_TRACE("128 MB written");
-        std::free(probe);
-    }
-    else
-        GHC_PS4_TRACE("128 MB malloc failed");
-#endif
     GHC_PS4_TRACE("starting the runtime");
     // On the heap: half a megabyte, more than a PS4 app's main thread has
     // stack for.

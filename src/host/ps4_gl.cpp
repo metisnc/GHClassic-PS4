@@ -137,10 +137,29 @@ namespace gh2::ps4_gl
         }
     }
 
+    bool isOpen() { return s_context != EGL_NO_CONTEXT; }
+
     bool open(uint32_t width, uint32_t height)
     {
+        // Once: the frontend asks again what main opened, or found it could not.
+        static bool s_tried = false;
+        if (s_tried)
+            return isOpen();
+        s_tried = true;
         s_width = width;
         s_height = height;
+        {
+            off_t start = 0;
+            size_t largest = 0;
+            // OpenOrbis declares it with values where libkernel takes pointers.
+            using Available = int (*)(off_t, off_t, size_t, off_t *, size_t *);
+            reinterpret_cast<Available>(&sceKernelAvailableDirectMemorySize)(
+                0, static_cast<off_t>(sceKernelGetDirectMemorySize()), 0, &start, &largest);
+            say("direct memory", (std::to_string(sceKernelGetDirectMemorySize() >> 20) + " MB in all, the largest free block " +
+                                  std::to_string(largest >> 20) + " MB, " + std::to_string(ps4::directMemoryInUse() >> 20) +
+                                  " MB taken by malloc")
+                                     .c_str());
+        }
         if (loadModule("libScePigletv2VSH.sprx") < 0)
             return false;
         // Piglet's GLSL compiler, which a retail system may not have (13.52

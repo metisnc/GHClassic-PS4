@@ -37,7 +37,7 @@ namespace gh2
         // The picture, a test of it for now: its colour and triangle drawn
         // each host frame, while the game's frames are only counted.
         if (!m_hidden)
-            m_gl = ps4_gl::open(1920u, 1080u);
+            m_gl = ps4_gl::open(1920u, 1080u); // open already, from main, when it could be
         GHC_PS4_TRACE(m_gl ? "picture open" : "no picture");
         std::cerr << "[ps4] no picture yet: frames are counted, not drawn" << std::endl;
         if (!m_hidden)
