@@ -2,6 +2,7 @@
 
 #include "host/audio.h"
 #include "host/input.h"
+#include "host/ps4_input.h"
 #include "host/vulkan_frontend.h"
 #include "render/frame.h"
 
@@ -28,7 +29,11 @@ namespace gh2
         }
         std::cerr << "[ps4] no picture yet: frames are counted, not drawn" << std::endl;
         if (!m_hidden)
+        {
             openInput();
+            // The guitar's dongle and the DualShock 4, as SDL gamepads.
+            ps4_input::start();
+        }
         openAudio(options.mute);
         m_lastReportNs = SDL_GetTicksNS();
         return true;
@@ -36,8 +41,10 @@ namespace gh2
 
     bool Ps4Frontend::frame(PS2Runtime &)
     {
+        // The controllers onto their virtual gamepads first, which the pump
+        // below then hands to SDL.
+        bool devicesChanged = !m_hidden && ps4_input::update();
         SDL_Event event;
-        bool devicesChanged = false;
         while (SDL_PollEvent(&event))
         {
             if (event.type == SDL_EVENT_QUIT)
@@ -68,6 +75,7 @@ namespace gh2
 
     void Ps4Frontend::shutdown(PS2Runtime &)
     {
+        ps4_input::stop();
         closeAudio();
         closeInput();
         SDL_Quit();
