@@ -23,6 +23,10 @@ namespace gh2
     {
         const PS2Runtime::HostOptions &options = runtime.hostOptions();
         m_hidden = options.hidden;
+        // SDL's dummy drivers, the only ones this build has, are never picked
+        // unless asked for by name.
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         if (!SDL_Init(SDL_INIT_VIDEO))
         {
             std::cerr << "[ps4] SDL_Init: " << SDL_GetError() << std::endl;
