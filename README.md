@@ -2,10 +2,11 @@
 > GH Classic is in active development. Expect bugs, missing features and things changing between releases.
 
 > [!TIP]
-> **This fork (`ps4-port` branch) runs GH Classic on a jailbroken PS4** at 60 fps, with the Guitar Hero PS3 guitar.
-> Ready-to-install PKG (no game files, your disc image stays on the PS4) in the [Releases](https://github.com/metisnc/GHClassic/releases/latest), procedure in [PS4.md](PS4.md) (français / English).
-> **Ce fork fait tourner GH Classic sur PS4 jailbreakée** à 60 i/s, avec la guitare Guitar Hero PS3.
-> PKG prêt à installer (aucun fichier du jeu, ton image disque reste sur la PS4) dans les [Releases](https://github.com/metisnc/GHClassic/releases/latest), procédure dans [PS4.md](PS4.md).
+> **GH Classic PS4: this repository runs GH Classic on a jailbroken PS4** at 60 fps, with the Guitar Hero PS3 guitar. It is built on [noahbaxter/GHClassic](https://github.com/noahbaxter/GHClassic), whose README follows unchanged.
+> Ready-to-install PKG (no game files, your disc image stays on the PS4) in the [Releases](https://github.com/metisnc/GHClassic-PS4/releases/latest), procedure in [PS4.md](PS4.md) (français / English).
+>
+> **GH Classic PS4 : ce dépôt fait tourner GH Classic sur PS4 jailbreakée** à 60 i/s, avec la guitare Guitar Hero PS3. Il est construit sur [noahbaxter/GHClassic](https://github.com/noahbaxter/GHClassic), dont le README suit sans changement.
+> PKG prêt à installer (aucun fichier du jeu, ton image disque reste sur la PS4) dans les [Releases](https://github.com/metisnc/GHClassic-PS4/releases/latest), procédure dans [PS4.md](PS4.md).
 
 # Guitar Hero Classic
 

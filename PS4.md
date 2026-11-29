@@ -22,7 +22,7 @@ sur la PS4.
 Il faut une PS4 jailbreakée avec GoldHEN, et ton image disque de Guitar Hero II PS2
 (USA SLUS-21447 ou Europe SLES-54442) en `.iso`, `.chd` ou `.bin`.
 
-1. Télécharge `GHClassic-PS4-*.pkg` dans la [dernière release](https://github.com/metisnc/GHClassic/releases/latest).
+1. Télécharge `GHClassic-PS4-*.pkg` dans la [dernière release](https://github.com/metisnc/GHClassic-PS4/releases/latest).
 2. Active le serveur FTP de GoldHEN, envoie le `.pkg` sur la console (par exemple
    dans `/data/pkg/`) et installe-le avec l'installateur de paquets de GoldHEN.
 3. Envoie ton image disque dans `/data/GHClassic/PUT_DISC_HERE/` (crée les dossiers
@@ -44,8 +44,8 @@ Elle prépare le code recompilé, les shaders et le compilateur dont la version 
 sert.
 
 ```sh
-git clone --recurse-submodules -b ps4-port https://github.com/metisnc/GHClassic.git
-cd GHClassic
+git clone --recurse-submodules https://github.com/metisnc/GHClassic-PS4.git
+cd GHClassic-PS4
 scripts/play.cmd "C:/chemin/vers/Guitar Hero II (USA).iso"   # scripts/play.sh hors Windows
 ```
 
@@ -114,7 +114,7 @@ PS4.
 You need a jailbroken PS4 with GoldHEN, and your Guitar Hero II PS2 disc image (USA
 SLUS-21447 or Europe SLES-54442) as `.iso`, `.chd` or `.bin`.
 
-1. Download `GHClassic-PS4-*.pkg` from the [latest release](https://github.com/metisnc/GHClassic/releases/latest).
+1. Download `GHClassic-PS4-*.pkg` from the [latest release](https://github.com/metisnc/GHClassic-PS4/releases/latest).
 2. Turn on GoldHEN's FTP server, send the `.pkg` to the console (`/data/pkg/`, say)
    and install it with GoldHEN's package installer.
 3. Send your disc image to `/data/GHClassic/PUT_DISC_HERE/` (make the folders if
@@ -134,8 +134,8 @@ runtime (for OpenOrbis' package tool).
 It makes the recompiled code, the shaders and the compiler the PS4 build uses.
 
 ```sh
-git clone --recurse-submodules -b ps4-port https://github.com/metisnc/GHClassic.git
-cd GHClassic
+git clone --recurse-submodules https://github.com/metisnc/GHClassic-PS4.git
+cd GHClassic-PS4
 scripts/play.cmd "C:/path/to/Guitar Hero II (USA).iso"   # scripts/play.sh off Windows
 ```
 
@@ -196,7 +196,7 @@ release's does.
   too (`std::find` over `uint32_t`). That broke RADV's shader compiler and every
   shader with a branch drew white; `src/host/ps4_platform.cpp` brings 4-byte ones.
 - **Frame rate**: the PS2 timers and the IOP move on 1024 EE cycles at a time on the
-  PS4 (`lib/PS2Recomp`, branch `ps4-port`): at every block they took a third of the
+  PS4 (`lib/PS2Recomp`, from [metisnc/PS2Recomp](https://github.com/metisnc/PS2Recomp/tree/ps4-port)): at every block they took a third of the
   game thread.
 - **Guitar**: read off USB with libSceUsbd (`src/host/ps4_input.cpp`), handed to SDL
   as a virtual gamepad with the dongle's IDs.
