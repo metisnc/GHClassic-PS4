@@ -19,6 +19,8 @@ namespace gh2
 
     private:
         bool m_hidden = false;
+        bool m_gl = false; // Piglet's picture open (host/ps4_gl.h)
+        uint64_t m_presented = 0;
         uint64_t m_frames = 0;
         uint64_t m_lastReportNs = 0;
         uint64_t m_lastReportFrames = 0;

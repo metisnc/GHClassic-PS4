@@ -58,7 +58,7 @@ endif()
 # Sony's libraries, through OpenOrbis' stubs, after the patched libc++.
 set(GHC_PS4_LIBS
     "${GHC_PS4_LIBCXX}"
-    -lScePigletv2VSH -lSceAudioOut -lScePad -lSceUserService -lSceVideoOut -lSceSysmodule -lkernel -lc)
+    -lScePigletv2VSH -lSceAudioOut -lScePad -lSceUserService -lSceVideoOut -lSceSysmodule -lSceSystemService -lkernel -lc)
 
 # The eboot: create-fself makes the ELF one the PS4 loads.
 function(ghc_ps4_eboot target)

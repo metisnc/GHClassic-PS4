@@ -2,6 +2,7 @@
 
 #include "host/audio.h"
 #include "host/input.h"
+#include "host/ps4_gl.h"
 #include "host/ps4_input.h"
 #include "host/ps4_trace.h"
 #include "host/vulkan_frontend.h"
@@ -33,6 +34,11 @@ namespace gh2
             return false;
         }
         GHC_PS4_TRACE("SDL up");
+        // The picture, a test of it for now: its colour and triangle drawn
+        // each host frame, while the game's frames are only counted.
+        if (!m_hidden)
+            m_gl = ps4_gl::open(1920u, 1080u);
+        GHC_PS4_TRACE(m_gl ? "picture open" : "no picture");
         std::cerr << "[ps4] no picture yet: frames are counted, not drawn" << std::endl;
         if (!m_hidden)
         {
@@ -68,6 +74,8 @@ namespace gh2
         static Frame shown;
         if (frames().latest(shown, std::chrono::microseconds(33333)) && ++m_frames == 1u)
             GHC_PS4_TRACE("the game's first frame");
+        if (m_gl && ++m_presented)
+            ps4_gl::testFrame(m_presented);
 
         // Once a second, how many frames the game made: the sign it runs.
         const uint64_t now = SDL_GetTicksNS();
@@ -86,6 +94,8 @@ namespace gh2
     void Ps4Frontend::shutdown(PS2Runtime &)
     {
         ps4_input::stop();
+        if (m_gl)
+            ps4_gl::close();
         closeAudio();
         closeInput();
         SDL_Quit();
