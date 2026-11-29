@@ -49,14 +49,15 @@ set(PS4_MESA_BUILD "${GHC_PS4_SDK}/build/mesa" CACHE PATH "" FORCE)
 set(PS4_KIT_NETFS OFF CACHE BOOL "" FORCE) # no SMB/NFS shares
 include("${GHC_PS4_KIT}/ps4-kit.cmake")
 
-# ps4-kit's link script gathers .tdata and .tbss into one .tls section, which makes every zero
-# thread_local file data the loader must copy: with OpenOrbis 0.5.4's create-fself (ps4-kit builds
-# with PacBrew's) that copy came out wrong, and ps4-kit's first allocation read its thread's heap
-# arena as 6, not null, and crashed in static init. Apart again, .tbss stays NOBITS, zeroed by the
-# loader, as with OpenOrbis' own script.
+# The thread_locals' segment where its alignment puts it. ps4-kit's link script gathers .tdata and
+# .tbss into one .tls section placed wherever the section before it ends: 0x84fe990, not on the
+# 64 bytes the segment asks. ld.lld and the PS4's loader then put the thread pointer apart by 0x30,
+# so ps4-kit's first allocation read its heap arena from two other thread_locals' -2 and -1 and
+# crashed in static init (early.log). Aligned, they agree; apart, .tbss stays NOBITS, zeroed by the
+# loader rather than copied.
 file(READ "${PS4_LINK_SCRIPT}" GHC_PS4_LINK_TEXT)
 string(REGEX REPLACE "\\.tls : {[^}]*}"
-    ".tdata : {\n\t\t*(.tdata .tdata.*);\n\t}\n\n\t.tbss : {\n\t\t*(.tbss .tbss.*);\n\t}"
+    ".tdata : ALIGN(0x40) {\n\t\t*(.tdata .tdata.*);\n\t}\n\n\t.tbss : {\n\t\t*(.tbss .tbss.*);\n\t}"
     GHC_PS4_LINK_TEXT_SPLIT "${GHC_PS4_LINK_TEXT}")
 if(GHC_PS4_LINK_TEXT_SPLIT STREQUAL GHC_PS4_LINK_TEXT)
     message(FATAL_ERROR "${PS4_LINK_SCRIPT}: no .tls section to split")
