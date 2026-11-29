@@ -294,6 +294,8 @@ namespace gh2
         FrameLog frameLog;
         perf::Times times;
 
+        std::vector<uint8_t> overlayBgra; // recordOverlay's picture, blue first
+
         // The perf_overlay setting's panel into the top left corner of the
         // picture at `picture` in `image`: the window's, over the scene once
         // it is there, so render_scale leaves the panel its size, or a hidden
@@ -310,12 +312,18 @@ namespace gh2
                 return true;
             if (!roomToUpload(into, pixels.size()))
                 return false;
-            uint8_t *mapped = static_cast<uint8_t *>(into.uploadMapped);
-            std::memcpy(mapped, pixels.data(), pixels.size());
-            // The window's is blue first.
+            // The window's is blue first. Swapped on this side and copied
+            // once: the upload memory is for writing in order, and reading it
+            // back, byte by byte, took 13 ms a frame on the PS4.
+            const std::vector<uint8_t> *source = &pixels;
             if (windows)
-                for (size_t i = 0; i < pixels.size(); i += 4)
-                    std::swap(mapped[i], mapped[i + 2]);
+            {
+                overlayBgra.assign(pixels.begin(), pixels.end());
+                for (size_t i = 0; i < overlayBgra.size(); i += 4)
+                    std::swap(overlayBgra[i], overlayBgra[i + 2]);
+                source = &overlayBgra;
+            }
+            std::memcpy(into.uploadMapped, source->data(), source->size());
             vmaFlushAllocation(allocator, into.uploadMemory, 0, pixels.size());
             // The window's image is being written already, by the blit this
             // goes over.

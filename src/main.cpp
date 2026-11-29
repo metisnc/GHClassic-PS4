@@ -168,6 +168,31 @@ int main(int argc, char *argv[])
     // --data, taken out before anything reads the data directory, --bind
     // included, which is handed what is left.
     std::vector<char *> args(argv, argv + argc);
+#ifdef __PS4__
+    // The PS4 starts the game with no arguments: env.txt's GHC_ARGS, split
+    // at spaces, stand in for them (--timing, --present-mode ...).
+    static std::vector<std::string> ps4Args;
+    if (const char *extra = std::getenv("GHC_ARGS"))
+    {
+        std::string word;
+        for (const char *at = extra;; ++at)
+        {
+            if (*at && *at != ' ')
+            {
+                word += *at;
+                continue;
+            }
+            if (!word.empty())
+                ps4Args.push_back(word);
+            word.clear();
+            if (!*at)
+                break;
+        }
+        for (std::string &arg : ps4Args)
+            args.push_back(arg.data());
+        argc = static_cast<int>(args.size());
+    }
+#endif
     for (size_t i = 1; i + 1 < args.size(); ++i)
         if (std::string(args[i]) == "--data")
         {
