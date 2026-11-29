@@ -2,6 +2,8 @@
 
 [Français](#français) · [English](#english)
 
+Adding discs and songs, controls and settings: [README.md](README.md). / Ajouter des disques et des chansons, commandes et réglages : [README.md](README.md).
+
 ---
 
 ## Français
